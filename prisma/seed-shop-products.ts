@@ -10,11 +10,13 @@
  * and products are deleted first (past sales keep their lines: name and price were
  * copied when sold).
  *
- * Pictures are generated illustrations (an icon on the category's colour), written
- * to uploads/products/demo/. A seller can replace any of them with a real photo.
+ * Pictures: a CC0 / public-domain photo from prisma/demo-assets/shop-products/
+ * (sources in its CREDITS.json) when there is one, else a generated icon picture.
+ * They are copied to uploads/products/demo/. A seller can replace any of them; a
+ * re-run only upgrades pictures that are still the generated icons.
  */
 import { createHash } from 'crypto';
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { PrismaClient } from '@prisma/client';
 
@@ -22,6 +24,8 @@ const prisma = new PrismaClient();
 const RESET = process.argv.includes('--reset');
 const UPLOAD_ROOT = path.join(__dirname, '..', 'uploads');
 const PICTURE_DIR = path.join(UPLOAD_ROOT, 'products', 'demo');
+const PHOTO_ASSETS = path.join(__dirname, 'demo-assets', 'shop-products');
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // [nameLo, nameEn, price, icon]
 type Item = [string, string, number, string];
@@ -171,12 +175,21 @@ function picture(icon: string, [light, dark]: [string, string]): string {
 </svg>`;
 }
 
-/** Writes the picture (named by its content, so a changed picture never hits a stale cache). */
-function savePicture(svg: string): string {
-  const name = `${createHash('sha1').update(svg).digest('hex').slice(0, 16)}.svg`;
-  writeFileSync(path.join(PICTURE_DIR, name), svg);
+/** Writes a picture, named by its content so a changed picture never hits a stale cache. */
+function savePicture(content: string | Buffer, ext: 'svg' | 'webp'): string {
+  const name = `${createHash('sha1').update(content).digest('hex').slice(0, 16)}.${ext}`;
+  writeFileSync(path.join(PICTURE_DIR, name), content);
   return `/uploads/products/demo/${name}`;
 }
+
+/** The product's photo if the demo assets have one, else its generated icon picture. */
+function productPicture(nameEn: string, icon: string, colors: [string, string]): string {
+  const photo = path.join(PHOTO_ASSETS, `${slug(nameEn)}.webp`);
+  return existsSync(photo) ? savePicture(readFileSync(photo), 'webp') : savePicture(picture(icon, colors), 'svg');
+}
+
+/** A picture this seed made earlier as an icon (safe to upgrade to a photo). */
+const isGeneratedIcon = (url: string | null) => !!url && url.startsWith('/uploads/products/demo/') && url.endsWith('.svg');
 
 async function main() {
   mkdirSync(PICTURE_DIR, { recursive: true });
@@ -205,10 +218,10 @@ async function main() {
       });
       for (const [nameLo, nameEn, price, icon] of menu.items) {
         order += 1;
-        const photoUrl = savePicture(picture(icon, menu.colors));
+        const photoUrl = productPicture(nameEn, icon, menu.colors);
         const found = existing.get(nameLo);
         if (found) {
-          if (!found.photoUrl) {
+          if ((!found.photoUrl || isGeneratedIcon(found.photoUrl)) && found.photoUrl !== photoUrl) {
             await prisma.shopProduct.update({ where: { productId: found.productId }, data: { photoUrl } });
             pictured += 1;
           }

@@ -1,0 +1,767 @@
+{
+  "a4-paper-10-sheets": {
+    "product": "A4 paper (10 sheets)",
+    "query": "blank paper",
+    "title": "Writing on Blank Paper",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5970160/writing-blank-paper",
+    "provider": "rawpixel"
+  },
+  "apple": {
+    "product": "Apple",
+    "query": "red apple",
+    "title": "Red Apple",
+    "creator": "Micha%u0142%20Grosicki",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/red-apple-ZHNG376V5P",
+    "provider": "stocksnap"
+  },
+  "baguette-sandwich": {
+    "product": "Baguette sandwich",
+    "query": "banh mi",
+    "title": "Banh Mi Sandwich",
+    "creator": "loumchen",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/149704944@N08/52149964693",
+    "provider": "flickr"
+  },
+  "bananas": {
+    "product": "Bananas",
+    "query": "banana fruit",
+    "title": "Bananas Fruits",
+    "creator": "Ryan McGuire",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/bananas-fruits-D0C5D92CD9",
+    "provider": "stocksnap"
+  },
+  "beef-pho": {
+    "product": "Beef pho",
+    "query": "Beef pho",
+    "title": "Free Pho image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5906642/photo-image-public-domain-food-free",
+    "provider": "rawpixel"
+  },
+  "black-pen": {
+    "product": "Black pen",
+    "query": "ballpoint pen",
+    "title": "Office Work",
+    "creator": "Jeffrey Betts",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/office-work-91WZ32J28K",
+    "provider": "stocksnap"
+  },
+  "blue-pen": {
+    "product": "Blue pen",
+    "query": "blue pen",
+    "title": "Pink Blue",
+    "creator": "Miesha Moriniere",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/pink-blue-7TFWK154VM",
+    "provider": "stocksnap"
+  },
+  "boiled-egg-extra": {
+    "product": "Boiled egg (extra)",
+    "query": "boiled egg",
+    "title": "Soft Boiled Eggs",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/55427621250",
+    "provider": "flickr"
+  },
+  "boxed-milk": {
+    "product": "Boxed milk",
+    "query": "milk",
+    "title": "Coffeebeans Milk",
+    "creator": "PICSELI",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/coffeebeans-milk-RAPNVPBZAA",
+    "provider": "stocksnap"
+  },
+  "bread-roll": {
+    "product": "Bread roll",
+    "query": "bread roll",
+    "title": "Bread Rolls",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5970501/bread-rolls",
+    "provider": "rawpixel"
+  },
+  "cake-slice": {
+    "product": "Cake slice",
+    "query": "cake slice",
+    "title": "Cake Slice",
+    "creator": "WDnet Studio",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/cake-slice-XPGPQW9LG1",
+    "provider": "stocksnap"
+  },
+  "calculator": {
+    "product": "Calculator",
+    "query": "calculator",
+    "title": "Calculator Numbers",
+    "creator": "Negative Space",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/calculator-numbers-Y2GUBQIPXD",
+    "provider": "stocksnap"
+  },
+  "chicken-fried-rice": {
+    "product": "Chicken fried rice",
+    "query": "chicken fried rice",
+    "title": "Nasi Ayam Penyet",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/55129733324",
+    "provider": "flickr"
+  },
+  "chicken-larb-with-sticky-rice": {
+    "product": "Chicken larb with sticky rice",
+    "query": "minced meat salad",
+    "title": "Free fried meatball salad white",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5903816/photo-image-public-domain-food-branch",
+    "provider": "rawpixel"
+  },
+  "chicken-pho": {
+    "product": "Chicken pho",
+    "query": "Chicken pho",
+    "title": "Eating Vietnamese soup chicken balls",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5927776/photo-image-public-domain-person-food",
+    "provider": "rawpixel"
+  },
+  "chicken-rice": {
+    "product": "Chicken rice",
+    "query": "chicken rice",
+    "title": "Chicken Rice",
+    "creator": "Krzysztof%20Puszczy%u0144ski",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/chicken-rice-MS5GA8U814",
+    "provider": "stocksnap"
+  },
+  "coconut-pancakes": {
+    "product": "Coconut pancakes",
+    "query": "mini pancakes",
+    "title": "Mini pancakes, morning breakfast",
+    "creator": "U.S. Department of Agriculture",
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/8733834/photo-image-food-dessert",
+    "provider": "rawpixel"
+  },
+  "coconut-water": {
+    "product": "Coconut water",
+    "query": "coconut drink",
+    "title": "Free coconut drink image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5914368/image-background-public-domain-fruit",
+    "provider": "rawpixel"
+  },
+  "coloured-paper-10-sheets": {
+    "product": "Coloured paper (10 sheets)",
+    "query": "colored paper",
+    "title": "Color Paper",
+    "creator": "Artsy Crafty",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/color-paper-3GFKVOLCEC",
+    "provider": "stocksnap"
+  },
+  "coloured-pencils-12": {
+    "product": "Coloured pencils, 12",
+    "query": "colored pencils",
+    "title": "Colored Pencils",
+    "creator": "Jess Watters",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/colored-pencils-SWKBAF0RNQ",
+    "provider": "stocksnap"
+  },
+  "crayons-12": {
+    "product": "Crayons, 12",
+    "query": "crayons",
+    "title": "Pastel Crayons",
+    "creator": "Negative Space",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/pastel-crayons-BLSTJUX1J3",
+    "provider": "stocksnap"
+  },
+  "document-folder": {
+    "product": "Document folder",
+    "query": "folder",
+    "title": "stack thick folders white surface",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3301772/free-photo-image-book-cc0-creative-commons",
+    "provider": "rawpixel"
+  },
+  "doughnut": {
+    "product": "Doughnut",
+    "query": "donut",
+    "title": "glazed donuts with Christmas colors",
+    "creator": "joncutrer",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/47121680@N00/52537353720",
+    "provider": "flickr"
+  },
+  "drinking-water": {
+    "product": "Drinking water",
+    "query": "water glass",
+    "title": "Water Glasses",
+    "creator": "Candace McDaniel",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/water-glasses-TIPQRIT46G",
+    "provider": "stocksnap"
+  },
+  "dry-pho": {
+    "product": "Dry pho",
+    "query": "noodles",
+    "title": "Noodles Soup",
+    "creator": "Krzysztof%20Puszczy%u0144ski",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/noodles-soup-MOCF3JR8J4",
+    "provider": "stocksnap"
+  },
+  "egg-noodle-soup": {
+    "product": "Egg noodle soup",
+    "query": "egg noodle soup",
+    "title": "Ramen Noodles",
+    "creator": "Foodie Girl",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/ramen-noodles-KKMQPWQK6H",
+    "provider": "stocksnap"
+  },
+  "envelope": {
+    "product": "Envelope",
+    "query": "envelope",
+    "title": "Envelope 1951",
+    "creator": "jericl cat",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/79761301@N00/51812210050",
+    "provider": "flickr"
+  },
+  "eraser": {
+    "product": "Eraser",
+    "query": "rubber eraser",
+    "title": "Original public domain image Wikimedia",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3302796/free-photo-image-brush-cc0-creative-commons",
+    "provider": "rawpixel"
+  },
+  "exercise-book-100-pages": {
+    "product": "Exercise book, 100 pages",
+    "query": "notebook paper",
+    "title": "Notebook Paper",
+    "creator": "Angelina Litvin",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/notebook-paper-JLXDNN5BNE",
+    "provider": "stocksnap"
+  },
+  "exercise-book-200-pages": {
+    "product": "Exercise book, 200 pages",
+    "query": "spiral notebook",
+    "title": "Free stack spiral notebook image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5908233/image-paper-book-public-domain",
+    "provider": "rawpixel"
+  },
+  "extra-meat": {
+    "product": "Extra meat",
+    "query": "sliced beef",
+    "title": "Mutton Sliced Isolated Background",
+    "creator": "personalgraphic.official",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/198895458@N04/53097410414",
+    "provider": "flickr"
+  },
+  "extra-noodles": {
+    "product": "Extra noodles",
+    "query": "rice noodles",
+    "title": "Fried Flat Rice Noodles",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/54993786387",
+    "provider": "flickr"
+  },
+  "extra-sticky-rice": {
+    "product": "Extra sticky rice",
+    "query": "sticky rice",
+    "title": "Khao tom mat thai dessert",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3338102/free-photo-image-cc0-creative-commons",
+    "provider": "rawpixel"
+  },
+  "french-fries": {
+    "product": "French fries",
+    "query": "french fries",
+    "title": "Cajun french fries and a fried chicken sandwich",
+    "creator": "sarahstierch",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/7633518@N08/54440458800",
+    "provider": "flickr"
+  },
+  "fried-banana": {
+    "product": "Fried banana",
+    "query": "fried banana",
+    "title": "Fried banana",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/6027241/fried-banana-free-public-domain-cc0-photo",
+    "provider": "rawpixel"
+  },
+  "fried-noodles": {
+    "product": "Fried noodles",
+    "query": "fried noodles",
+    "title": "Fried Noodles",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/55592379804",
+    "provider": "flickr"
+  },
+  "fried-spring-rolls": {
+    "product": "Fried spring rolls",
+    "query": "spring rolls",
+    "title": "Fried Spring Rolls",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/54989215525",
+    "provider": "flickr"
+  },
+  "green-milk-tea": {
+    "product": "Green milk tea",
+    "query": "matcha latte",
+    "title": "Matcha latte with strawberry",
+    "creator": "sarahstierch",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/7633518@N08/55188258515",
+    "provider": "flickr"
+  },
+  "grilled-sausage": {
+    "product": "Grilled sausage",
+    "query": "grilled sausages",
+    "title": "Free grilled sausage photo",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5917729/image-public-domain-food-free",
+    "provider": "rawpixel"
+  },
+  "highlighter": {
+    "product": "Highlighter",
+    "query": "highlighter pens",
+    "title": "Sketch Drawing",
+    "creator": "Wilfred Iven",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/sketch-drawing-UM62EOZSRC",
+    "provider": "stocksnap"
+  },
+  "hot-coffee": {
+    "product": "Hot coffee",
+    "query": "coffee cup",
+    "title": "Coffee Cup",
+    "creator": "Lia Leslie",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/coffee-cup-F2BUVE4HG3",
+    "provider": "stocksnap"
+  },
+  "ice-cream": {
+    "product": "Ice cream",
+    "query": "ice cream scoop",
+    "title": "Hand holding scoops sweet ice",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3303801/free-photo-image-icecream-ice-cream-png",
+    "provider": "rawpixel"
+  },
+  "iced-cocoa": {
+    "product": "Iced cocoa",
+    "query": "iced chocolate drink",
+    "title": "Still Items",
+    "creator": "frank mckenna",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/still-items-8TRDBDNVUQ",
+    "provider": "stocksnap"
+  },
+  "iced-lao-coffee": {
+    "product": "Iced Lao coffee",
+    "query": "iced coffee",
+    "title": "Iced Coffee",
+    "creator": "Andrew E Weber",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/iced-coffee-NKM1I7VRK3",
+    "provider": "stocksnap"
+  },
+  "iced-milk": {
+    "product": "Iced milk",
+    "query": "glass of milk",
+    "title": "Two Glasses of Milk",
+    "creator": "Alabama Extension",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/184594136@N08/52633675811",
+    "provider": "flickr"
+  },
+  "iced-ovaltine": {
+    "product": "Iced Ovaltine",
+    "query": "chocolate drink",
+    "title": "Marshmallows in Hot Chocolate Drink",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5970597/marshmallows-hot-chocolate-drink",
+    "provider": "rawpixel"
+  },
+  "iced-tea": {
+    "product": "Iced tea",
+    "query": "iced tea glass",
+    "title": "Glass Juice",
+    "creator": "Lisa Fotios",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/glass-juice-86PGRUBGDN",
+    "provider": "stocksnap"
+  },
+  "khao-lam": {
+    "product": "Khao lam",
+    "query": "sticky rice",
+    "title": "Khao tom mat thai dessert",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3338102/free-photo-image-cc0-creative-commons",
+    "provider": "rawpixel"
+  },
+  "khao-piak-sen": {
+    "product": "Khao piak sen",
+    "query": "rice noodle soup",
+    "title": "Flat Rice Noodles Soup",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/55405588473",
+    "provider": "flickr"
+  },
+  "khao-poon-curry-noodles": {
+    "product": "Khao poon curry noodles",
+    "query": "curry noodle soup",
+    "title": "Bowl Vietnamese noodles meat vegetables",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3304222/free-photo-image-vermicelli-bean-sprout-bowl",
+    "provider": "rawpixel"
+  },
+  "lao-sausage": {
+    "product": "Lao sausage",
+    "query": "grilled sausage",
+    "title": "Free grilled sausage photo",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5917729/image-public-domain-food-free",
+    "provider": "rawpixel"
+  },
+  "latte": {
+    "product": "Latte",
+    "query": "latte",
+    "title": "Coffee Latte",
+    "creator": "fireskystudios.com",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/coffee-latte-LIB0TB3A8K",
+    "provider": "stocksnap"
+  },
+  "lime-juice": {
+    "product": "Lime juice",
+    "query": "lime drink",
+    "title": "Sea Beach",
+    "creator": "Toa Heftiba",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/sea-beach-9Y7B28HZD1",
+    "provider": "stocksnap"
+  },
+  "mango-smoothie": {
+    "product": "Mango smoothie",
+    "query": "mango smoothie",
+    "title": "Acai Smoothie Bowls",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3289689/free-photo-image-acai-bowl-chocolate-strawberries-raspberries",
+    "provider": "rawpixel"
+  },
+  "maths-workbook": {
+    "product": "Maths workbook",
+    "query": "math book",
+    "title": "Calculator Calendar",
+    "creator": "Tevarak",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/calculator-calendar-RFVHCUGML3",
+    "provider": "stocksnap"
+  },
+  "mechanical-pencil": {
+    "product": "Mechanical pencil",
+    "query": "pencil",
+    "title": "Pencils Colors",
+    "creator": "Krzysztof%20Puszczy%u0144ski",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/pencils-colors-UYKW8TJK1Z",
+    "provider": "stocksnap"
+  },
+  "mixed-fruit-smoothie": {
+    "product": "Mixed fruit smoothie",
+    "query": "fruit smoothie",
+    "title": "Fruit Smoothie",
+    "creator": "Patryk Dziejma",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/fruit-smoothie-HWFUPZEHMO",
+    "provider": "stocksnap"
+  },
+  "modelling-clay": {
+    "product": "Modelling clay",
+    "query": "clay",
+    "title": "Clay Hands",
+    "creator": "Alex Jones",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/clay-hands-469424D4C3",
+    "provider": "stocksnap"
+  },
+  "orange-juice": {
+    "product": "Orange juice",
+    "query": "orange juice glass",
+    "title": "Apple Orange",
+    "creator": "JESHOOTS.com",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/apple-orange-UR1JSQIAUN",
+    "provider": "stocksnap"
+  },
+  "paintbrush": {
+    "product": "Paintbrush",
+    "query": "paintbrush",
+    "title": "Paintbrushes Painting",
+    "creator": "Alex Jones",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/paintbrushes-painting-219FB68281",
+    "provider": "stocksnap"
+  },
+  "papaya-cup": {
+    "product": "Papaya (cup)",
+    "query": "papaya",
+    "title": "Papaya Green",
+    "creator": "YFBI",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/papaya-green-SWFM0BDK1N",
+    "provider": "stocksnap"
+  },
+  "papaya-salad": {
+    "product": "Papaya salad",
+    "query": "papaya salad",
+    "title": "Free papaya salad somtum image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5910971/image-public-domain-green-food",
+    "provider": "rawpixel"
+  },
+  "pencil": {
+    "product": "Pencil",
+    "query": "pencil",
+    "title": "Pencils",
+    "creator": "JOHN K THORNE",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/89918055@N05/51549611317",
+    "provider": "flickr"
+  },
+  "pencil-case": {
+    "product": "Pencil case",
+    "query": "pencil case",
+    "title": "Case Colored",
+    "creator": "Neven Krcmarek",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/case-colored-10K8CJUBM8",
+    "provider": "stocksnap"
+  },
+  "pencil-leads": {
+    "product": "Pencil leads",
+    "query": "pencils",
+    "title": "Pencils",
+    "creator": "JOHN K THORNE",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/89918055@N05/51549611317",
+    "provider": "flickr"
+  },
+  "pencil-sharpener": {
+    "product": "Pencil sharpener",
+    "query": "sharpener",
+    "title": "Pencil sharpener",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/6020475/pencil-sharpener-free-public-domain-cc0-photo",
+    "provider": "rawpixel"
+  },
+  "potato-chips": {
+    "product": "Potato chips",
+    "query": "potato chips",
+    "title": "Grilled cheese and potato chips",
+    "creator": "sarahstierch",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/7633518@N08/54241159169",
+    "provider": "flickr"
+  },
+  "red-pen": {
+    "product": "Red pen",
+    "query": "red pen",
+    "title": "Red pen background",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/6019923/red-pen-background-free-public-domain-cc0-photo",
+    "provider": "rawpixel"
+  },
+  "rice-with-fried-egg": {
+    "product": "Rice with fried egg",
+    "query": "fried egg",
+    "title": "Fried Egg",
+    "creator": "Pawel Kadysz",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/fried-egg-7TZ228CGEN",
+    "provider": "stocksnap"
+  },
+  "ripe-mango-bag": {
+    "product": "Ripe mango (bag)",
+    "query": "mango fruit",
+    "title": "Closeup mango fruit growing tree",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/6035168/photo-image-public-domain-leaf-tree",
+    "provider": "rawpixel"
+  },
+  "ruler-30-cm": {
+    "product": "Ruler, 30 cm",
+    "query": "ruler measure",
+    "title": "Ruler Measurement",
+    "creator": "Dawid%20Ma%u0142ecki",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/ruler-measurement-NN2EIQQYEA",
+    "provider": "stocksnap"
+  },
+  "scissors": {
+    "product": "Scissors",
+    "query": "scissors",
+    "title": "Scissors",
+    "creator": "richardhe51067",
+    "license": "cc0",
+    "source": "https://www.flickr.com/photos/96218136@N08/52013878822",
+    "provider": "flickr"
+  },
+  "set-square": {
+    "product": "Set square",
+    "query": "ruler measure",
+    "title": "Ruler Measurement",
+    "creator": "Dawid%20Ma%u0142ecki",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/ruler-measurement-NN2EIQQYEA",
+    "provider": "stocksnap"
+  },
+  "small-notebook": {
+    "product": "Small notebook",
+    "query": "small notebook",
+    "title": "small notebook leather cover next",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/3301817/free-photo-image-accessory-cc0-creative-commons",
+    "provider": "rawpixel"
+  },
+  "soft-drink": {
+    "product": "Soft drink",
+    "query": "soda",
+    "title": "Free vinatge soda syphons image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5921562/photo-image-public-domain-vintage-glasses",
+    "provider": "rawpixel"
+  },
+  "soy-milk": {
+    "product": "Soy milk",
+    "query": "milk glass",
+    "title": "Free milk glass image",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5908742/image-public-domain-food-free",
+    "provider": "rawpixel"
+  },
+  "sticky-rice-with-fried-chicken": {
+    "product": "Sticky rice with fried chicken",
+    "query": "fried chicken",
+    "title": "Fried Chicken Drumstick",
+    "creator": "chooyutshing",
+    "license": "pdm",
+    "source": "https://www.flickr.com/photos/25802865@N08/55590361844",
+    "provider": "flickr"
+  },
+  "sugarcane-juice": {
+    "product": "Sugarcane juice",
+    "query": "green juice",
+    "title": "Glass Juice",
+    "creator": "Lisa Fotios",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/glass-juice-86PGRUBGDN",
+    "provider": "stocksnap"
+  },
+  "thai-iced-tea": {
+    "product": "Thai iced tea",
+    "query": "milk tea",
+    "title": "Morning Tea",
+    "creator": "Burst",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/morning-tea-R28VJEGM5B",
+    "provider": "stocksnap"
+  },
+  "water-large-bottle": {
+    "product": "Water (large bottle)",
+    "query": "bottled water",
+    "title": "Big bottle water",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/6043413/photo-image-public-domain-water-free",
+    "provider": "rawpixel"
+  },
+  "water-small-bottle": {
+    "product": "Water (small bottle)",
+    "query": "water bottle",
+    "title": "Water Bottle",
+    "creator": "Steve Johnson",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/water-bottle-EBUJNKRBLV",
+    "provider": "stocksnap"
+  },
+  "watercolours-12": {
+    "product": "Watercolours, 12",
+    "query": "watercolor paints",
+    "title": "Watercolor Paint",
+    "creator": "Miguel%20%C1.%20Padri%F1%E1n",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/watercolor-paint-2RY71UDSXO",
+    "provider": "stocksnap"
+  },
+  "watermelon-cup": {
+    "product": "Watermelon (cup)",
+    "query": "watermelon pieces",
+    "title": "Fresh Watermelon",
+    "creator": "Healthy Living",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/fresh-watermelon-XCA7YAQLRZ",
+    "provider": "stocksnap"
+  },
+  "watermelon-smoothie": {
+    "product": "Watermelon smoothie",
+    "query": "watermelon juice",
+    "title": "Watermelon Fruit Juice",
+    "creator": null,
+    "license": "cc0",
+    "source": "https://www.rawpixel.com/image/5970529/watermelon-fruit-juice",
+    "provider": "rawpixel"
+  },
+  "yoghurt": {
+    "product": "Yoghurt",
+    "query": "yogurt",
+    "title": "Yogurt Granola",
+    "creator": "Daria Nepriakhina",
+    "license": "cc0",
+    "source": "https://stocksnap.io/photo/yogurt-granola-ELZKUZYJK0",
+    "provider": "stocksnap"
+  }
+}
