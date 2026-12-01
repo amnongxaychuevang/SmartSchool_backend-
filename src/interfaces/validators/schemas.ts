@@ -45,6 +45,17 @@ export const dailyAttendanceQuerySchema = z.object({
   classId: z.coerce.number().int().positive(),
   date: isoDate,
 });
+export const dismissalListQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  classId: z.coerce.number().int().positive().optional(),
+});
+export const dismissalSaveSchema = z.object({
+  classId: z.coerce.number().int().positive(),
+  date: isoDate,
+  dismissedAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
+  reason: z.string().trim().min(1).max(255),
+});
 export const dailyAttendanceSaveSchema = z.object({
   classId: z.coerce.number().int().positive(),
   date: isoDate,
@@ -631,8 +642,14 @@ export const settingsSaveSchema = z
         minStayMinutes: z.number().int().min(ATTENDANCE_SCAN_LIMITS.minStayMinutes.min).max(ATTENDANCE_SCAN_LIMITS.minStayMinutes.max),
         schoolStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
         schoolEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
+        lunchBreak: z.boolean(),
+        lunchStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
+        lunchEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
       })
       .refine((v) => v.schoolStart < v.schoolEnd, { message: "School end must be after school start", path: ["schoolEnd"] })
+      .refine((v) => !v.lunchBreak || (v.schoolStart < v.lunchStart && v.lunchStart < v.lunchEnd && v.lunchEnd < v.schoolEnd), {
+        message: "Lunch break must fall inside the school day", path: ["lunchEnd"],
+      })
       .optional(),
     // The school account parents transfer top-ups to (shown in the parent portal).
     paymentInfo: z

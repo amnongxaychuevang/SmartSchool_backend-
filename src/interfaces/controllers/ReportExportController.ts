@@ -4,7 +4,9 @@ import feeRepository from '../../infrastructure/repositories/FeeRepository';
 import walletRepository from '../../infrastructure/repositories/WalletRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import GetAttendanceReport from '../../application/use-cases/reports/GetAttendanceReport';
-import dailyAttendanceRepository from '../../infrastructure/repositories/DailyAttendanceRepository';
+import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
+import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
+import { readAttendanceScanSettings } from '../../domain/attendanceScan';
 import { getCurrentAcademicYear } from '../../infrastructure/repositories/AcademicYear';
 import { buildWorkbook, sendWorkbook, exportLang, type ExportColumn, type ExportLang } from '../../infrastructure/export/excel';
 import { schoolDateString } from '../../domain/schoolTime';
@@ -67,7 +69,8 @@ class ReportExportController {
       const lang = exportLang(req);
       const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : schoolDateString(new Date()).slice(0, 7);
       const classId = req.query.classId ? Number(req.query.classId) : undefined;
-      const report = await dailyAttendanceRepository.monthlyPunctuality(month, Number.isInteger(classId) && classId! > 0 ? classId : undefined);
+      const settings = readAttendanceScanSettings(await settingsRepository.get('attendanceScan'));
+      const report = await punctualityRepository.monthlyPunctuality(month, settings, Number.isInteger(classId) && classId! > 0 ? classId : undefined);
       await send(req, res, {
         report: 'punctuality', file: `punctuality-${month}`, sheet: L('ມາຊ້າ-ອອກໄວ', 'Late & early'), lang, rows: report.rows,
         columns: [
@@ -78,6 +81,8 @@ class ReportExportController {
           { header: L('ມາຊ້າ (ນາທີ)', 'Late (minutes)'), value: (r) => r.lateMinutes, width: 14 },
           { header: L('ອອກໄວ (ຄັ້ງ)', 'Left early (days)'), value: (r) => r.earlyDays, width: 14 },
           { header: L('ອອກໄວ (ນາທີ)', 'Left early (minutes)'), value: (r) => r.earlyMinutes, width: 16 },
+          { header: L('ຫ້ອງປ່ອຍກ່ອນເວລາ (ຄັ້ງ)', 'Class dismissed early (days)'), value: (r) => r.dismissedDays, width: 18 },
+          { header: L('ມີໃບລາ (ມື້)', 'Approved leave (days)'), value: (r) => r.excusedDays, width: 14 },
         ],
       });
     } catch (error) {

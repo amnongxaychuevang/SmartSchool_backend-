@@ -7,7 +7,8 @@ vi.mock('../../../infrastructure/notifications/NotificationDispatcher', () => ({
 import dispatcher from '../../../infrastructure/notifications/NotificationDispatcher';
 import ScanCard from './ScanCard';
 
-const NOW = new Date('2026-12-01T00:40:00Z'); // 07:40 Vientiane
+// School day by default: 08:00-17:00, lunch 12:00-13:00 (Vientiane = UTC+7).
+const NOW = new Date('2026-12-01T01:10:00Z'); // 08:10 Vientiane
 const card = {
   cardId: 9,
   studentId: 5,
@@ -15,22 +16,24 @@ const card = {
   student: { fullNameEn: 'Noy', fullNameLo: 'ນ້ອຍ', studentCode: 'S005', photoUrl: null, classStudents: [] },
 };
 
-function setup(lastLog: { logType: string; logTime: Date } | null, stored: unknown = null) {
+function setup(lastLog: { logType: string; logTime: Date } | null, stored: unknown = null, rules: object = {}) {
   const attendanceRepository = {
     withStudentLock: vi.fn(async (_id: number, fn: (tx: unknown) => unknown) => fn('tx')),
     getLastLogToday: vi.fn().mockResolvedValue(lastLog),
-    create: vi.fn(async (data) => ({ ...data, logId: 1, logTime: NOW })),
+    create: vi.fn(async (data) => ({ ...data, logId: 1, logTime: new Date() })),
   };
   const dailyAttendanceRepository = {
     recordCheckIn: vi.fn().mockResolvedValue(undefined),
     recordCheckOut: vi.fn().mockResolvedValue(undefined),
     clearCheckOut: vi.fn().mockResolvedValue(undefined),
+    recordAfternoonReturn: vi.fn().mockResolvedValue(undefined),
   };
   const useCase = new ScanCard(
     { findByUid: vi.fn().mockResolvedValue(card) },
     attendanceRepository,
     dailyAttendanceRepository,
     { get: vi.fn().mockResolvedValue(stored) },
+    { rulesFor: vi.fn().mockResolvedValue(rules) },
   );
   return { useCase, attendanceRepository, dailyAttendanceRepository };
 }
@@ -84,24 +87,43 @@ describe('ScanCard', () => {
     expect(dispatcher.notifyParents).toHaveBeenCalledTimes(1);
   });
 
-  it('records minutes late on the first arrival (school start 07:30, scan 07:40)', async () => {
+  it('records minutes late on the first arrival (08:10)', async () => {
     const { useCase, attendanceRepository, dailyAttendanceRepository } = setup(null);
     const result = await useCase.execute('UID-5', 'Main Gate');
 
     expect(result.lateMinutes).toBe(10);
     expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: 10, earlyLeaveMinutes: null }), 'tx');
-    expect(dailyAttendanceRepository.recordCheckIn).toHaveBeenCalledWith(5, NOW, 10);
+    expect(dailyAttendanceRepository.recordCheckIn).toHaveBeenCalledWith(5, NOW, true);
   });
 
-  it('records minutes left early on a check-out (school end 16:00, scan 07:40)', async () => {
+  it('records class time missed on an early check-out (lunch not counted)', async () => {
     const { useCase, dailyAttendanceRepository } = setup({ logType: 'check_in', logTime: ago(31 * 60) });
     const result = await useCase.execute('UID-5', 'Main Gate');
 
-    expect(result.earlyLeaveMinutes).toBe(500);
-    expect(dailyAttendanceRepository.recordCheckOut).toHaveBeenCalledWith(5, NOW, 500);
+    expect(result.earlyLeaveMinutes).toBe(470); // 08:10-17:00 minus the lunch hour
+    expect(result.lunchOut).toBe(false);
+    expect(dailyAttendanceRepository.recordCheckOut).toHaveBeenCalledWith(5, NOW);
   });
 
-  it('does not count coming back after going out as late, and clears the early leave', async () => {
+  it('marks a check-out during lunch as a lunch out', async () => {
+    vi.setSystemTime(new Date('2026-12-01T05:05:00Z')); // 12:05
+    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result).toMatchObject({ logType: 'check_out', lunchOut: true, lunchEnd: '13:00' });
+  });
+
+  it('counts coming back late from lunch as afternoon lateness', async () => {
+    vi.setSystemTime(new Date('2026-12-01T06:20:00Z')); // 13:20
+    const { useCase, attendanceRepository, dailyAttendanceRepository } = setup({ logType: 'check_out', logTime: new Date('2026-12-01T05:05:00Z') });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result).toMatchObject({ logType: 'check_in', afternoon: true, lateMinutes: 20 });
+    expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: 20 }), 'tx');
+    expect(dailyAttendanceRepository.recordAfternoonReturn).toHaveBeenCalled();
+  });
+
+  it('does not count coming back after going out at another time as late', async () => {
     const { useCase, attendanceRepository, dailyAttendanceRepository } = setup({ logType: 'check_out', logTime: ago(10 * 60) });
     const result = await useCase.execute('UID-5', 'Main Gate');
 
@@ -109,6 +131,21 @@ describe('ScanCard', () => {
     expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: null }), 'tx');
     expect(dailyAttendanceRepository.recordCheckIn).not.toHaveBeenCalled();
     expect(dailyAttendanceRepository.clearCheckOut).toHaveBeenCalledWith(5, NOW);
+  });
+
+  it('does not count leaving after the class was dismissed early', async () => {
+    vi.setSystemTime(new Date('2026-12-01T07:10:00Z')); // 14:10
+    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') }, null, { dismissedAt: '14:00' });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result).toMatchObject({ logType: 'check_out', earlyLeaveMinutes: 0, dismissedAt: '14:00' });
+  });
+
+  it('excuses lateness on a day with approved leave', async () => {
+    const { useCase } = setup(null, null, { excused: true });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result).toMatchObject({ lateMinutes: 0, excused: true });
   });
 
   it('uses the school setting when one is saved', async () => {

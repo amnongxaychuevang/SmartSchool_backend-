@@ -10,9 +10,9 @@ class DailyAttendanceRepository {
    * set or an approved leave; it only fills in the check-in time. An "auto"
    * absence (no tap by the cut-off) is replaced: the student did come, late.
    */
-  async recordCheckIn(studentId: number, time: Date, lateMinutes = 0) {
+  async recordCheckIn(studentId: number, time: Date, isLate = false) {
     const date = schoolDateValue(time);
-    const status = lateMinutes > 0 ? 'late' : 'present';
+    const status = isLate ? 'late' : 'present';
 
     const existing = await prisma.dailyAttendance.findUnique({
       where: { studentId_date: { studentId, date } },
@@ -20,7 +20,7 @@ class DailyAttendanceRepository {
     if (!existing) {
       try {
         return await prisma.dailyAttendance.create({
-          data: { studentId, date, status, source: 'card', firstCheckIn: time, lateMinutes },
+          data: { studentId, date, status, source: 'card', firstCheckIn: time },
         });
       } catch (err) {
         // Two taps at the same instant: the other one created the row first.
@@ -31,84 +31,36 @@ class DailyAttendanceRepository {
     if (existing.source === 'auto') {
       return prisma.dailyAttendance.update({
         where: { id: existing.id },
-        data: { status, source: 'card', firstCheckIn: existing.firstCheckIn ?? time, lateMinutes: existing.lateMinutes ?? lateMinutes },
+        data: { status, source: 'card', firstCheckIn: existing.firstCheckIn ?? time },
       });
     }
     if (!existing.firstCheckIn) {
-      return prisma.dailyAttendance.update({ where: { id: existing.id }, data: { firstCheckIn: time, lateMinutes } });
+      return prisma.dailyAttendance.update({ where: { id: existing.id }, data: { firstCheckIn: time } });
     }
     return existing;
   }
 
-  /** Back through the gate after going out: that departure no longer counts as leaving early. */
+  /** Back through the gate after going out: that departure no longer counts as leaving. */
   async clearCheckOut(studentId: number, time: Date) {
     return prisma.dailyAttendance.updateMany({
       where: { studentId, date: schoolDateValue(time) },
-      data: { lastCheckOut: null, earlyLeaveMinutes: null },
+      data: { lastCheckOut: null },
     });
   }
 
-  /** A gate check-out: the day's last departure and how early it was (a later one replaces it). */
-  async recordCheckOut(studentId: number, time: Date, earlyLeaveMinutes = 0) {
+  /** Back from the lunch break: keeps the first return time (for afternoon lateness). */
+  async recordAfternoonReturn(studentId: number, time: Date) {
     const date = schoolDateValue(time);
-    return prisma.dailyAttendance.updateMany({
-      where: { studentId, date },
-      data: { lastCheckOut: time, earlyLeaveMinutes },
-    });
+    await prisma.dailyAttendance.updateMany({ where: { studentId, date, afternoonCheckIn: null }, data: { afternoonCheckIn: time } });
+    return this.clearCheckOut(studentId, time);
   }
 
-  /**
-   * Gate punctuality for one month (YYYY-MM): per student, days late and minutes late,
-   * days left early and minutes left early. Only students with at least one of them,
-   * worst first. Optionally limited to the students currently in one class.
-   */
-  async monthlyPunctuality(month: string, classId?: number) {
-    const from = schoolDateValue(`${month}-01`);
-    const next = new Date(from);
-    next.setUTCMonth(next.getUTCMonth() + 1);
-    let studentFilter: { in: number[] } | undefined;
-    if (classId) {
-      const enrolments = await prisma.classStudent.findMany({
-        where: { classId, ...(await currentEnrolmentWhere()) },
-        select: { studentId: true },
-      });
-      studentFilter = { in: enrolments.map((e) => e.studentId) };
-    }
-    const base = { date: { gte: from, lt: next }, ...(studentFilter ? { studentId: studentFilter } : {}) };
-    const [late, early] = await Promise.all([
-      prisma.dailyAttendance.groupBy({ by: ['studentId'], where: { ...base, lateMinutes: { gt: 0 } }, _count: { _all: true }, _sum: { lateMinutes: true } }),
-      prisma.dailyAttendance.groupBy({ by: ['studentId'], where: { ...base, earlyLeaveMinutes: { gt: 0 } }, _count: { _all: true }, _sum: { earlyLeaveMinutes: true } }),
-    ]);
-    const ids = [...new Set([...late, ...early].map((r) => r.studentId))];
-    const students = await prisma.student.findMany({
-      where: { studentId: { in: ids } },
-      select: {
-        studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true,
-        classStudents: { where: { leftAt: null }, orderBy: { enrolledAt: 'desc' }, take: 1, select: { class: { select: { classNameEn: true, classNameLo: true } } } },
-      },
+  /** A gate check-out: the day's latest departure (a later one replaces it). */
+  async recordCheckOut(studentId: number, time: Date) {
+    return prisma.dailyAttendance.updateMany({
+      where: { studentId, date: schoolDateValue(time) },
+      data: { lastCheckOut: time },
     });
-    const rows = students.map((st) => {
-      const l = late.find((r) => r.studentId === st.studentId);
-      const e = early.find((r) => r.studentId === st.studentId);
-      return {
-        studentId: st.studentId,
-        studentCode: st.studentCode,
-        fullNameEn: st.fullNameEn,
-        fullNameLo: st.fullNameLo,
-        classNameEn: st.classStudents[0]?.class.classNameEn ?? null,
-        classNameLo: st.classStudents[0]?.class.classNameLo ?? null,
-        lateDays: l?._count._all ?? 0,
-        lateMinutes: l?._sum.lateMinutes ?? 0,
-        earlyDays: e?._count._all ?? 0,
-        earlyMinutes: e?._sum.earlyLeaveMinutes ?? 0,
-      };
-    });
-    rows.sort((a, b) => b.lateMinutes - a.lateMinutes || b.earlyMinutes - a.earlyMinutes || a.studentCode.localeCompare(b.studentCode));
-    const totals = rows.reduce(
-      (t, r) => ({ lateDays: t.lateDays + r.lateDays, lateMinutes: t.lateMinutes + r.lateMinutes, earlyDays: t.earlyDays + r.earlyDays, earlyMinutes: t.earlyMinutes + r.earlyMinutes }),
-      { lateDays: 0, lateMinutes: 0, earlyDays: 0, earlyMinutes: 0 },
-    );
-    return { month, rows, totals };
   }
 
   /** A class's attendance for one day, for the teacher's marking page. */

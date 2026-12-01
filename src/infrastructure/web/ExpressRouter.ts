@@ -62,7 +62,7 @@ import {
   loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema,
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema,
-  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
+  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
   walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
@@ -312,6 +312,10 @@ router.post('/attendance/scan', deviceKeyFailureLimiter, AuthMiddleware.verifyDe
 router.post('/attendance/scan/manual', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), kioskScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
 // Today's gate logs for the kiosk screen (survives reloads; same data on every gate).
 router.get('/attendance/scans/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['attendance.manual_tap', 'attendance.manage']), validate(attendanceTodayQuerySchema, 'query'), attendanceController.listTodayScans);
+// Classes let go early (teacher absent, event): leaving after that time is not an early leave.
+router.get('/attendance/dismissals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dismissalListQuerySchema, 'query'), attendanceController.listDismissals);
+router.post('/attendance/dismissals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dismissalSaveSchema), attendanceController.saveDismissal);
+router.delete('/attendance/dismissals/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), attendanceController.deleteDismissal);
 router.get('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceQuerySchema, 'query'), attendanceController.listDaily);
 router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceSaveSchema), attendanceController.saveDaily);
 router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), attendanceController.runAutoAbsence);

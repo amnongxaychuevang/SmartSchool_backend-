@@ -64,32 +64,32 @@ model User {
   updatedAt    DateTime? @updatedAt @map("updated_at")
 
   // Relations
-  role                  Role                @relation(fields: [roleId], references: [roleId], onDelete: Restrict)
-  classes               Class[]             @relation("HomeroomTeacher")
+  role                  Role                   @relation(fields: [roleId], references: [roleId], onDelete: Restrict)
+  classes               Class[]                @relation("HomeroomTeacher")
   parentStudents        ParentStudent[]
-  issuedCards           Card[]              @relation("CardIssuer")
-  manualAttendances     AttendanceLog[]     @relation("ManualEntryBy")
-  givenGrades           Grade[]             @relation("GradeTeacher")
-  processedTransactions WalletTransaction[] @relation("ProcessedBy")
-  approvedTopUps        TopUpRequest[]      @relation("TopUpApprover")
-  topUpRequests         TopUpRequest[]      @relation("ParentRequester")
-  notifications         Notification[]      @relation("NotificationRecipient")
-  spendingLimits        SpendingLimit[]     @relation("SpendingLimitSetter")
-  requestedLeaves       LeaveRequest[]      @relation("ParentLeaveRequester")
-  decidedTeacherLeaves  TeacherLeave[]      @relation("TeacherLeaveDecider")
-  approvedLeaves        LeaveRequest[]      @relation("LeaveApprover")
-  createdAnnouncements  Announcement[]      @relation("AnnouncementCreator")
-  createdEvents         SchoolEvent[]       @relation("SchoolEventCreator")
-  createdAssignments    Assignment[]        @relation("AssignmentCreator")
+  issuedCards           Card[]                 @relation("CardIssuer")
+  manualAttendances     AttendanceLog[]        @relation("ManualEntryBy")
+  givenGrades           Grade[]                @relation("GradeTeacher")
+  processedTransactions WalletTransaction[]    @relation("ProcessedBy")
+  approvedTopUps        TopUpRequest[]         @relation("TopUpApprover")
+  topUpRequests         TopUpRequest[]         @relation("ParentRequester")
+  notifications         Notification[]         @relation("NotificationRecipient")
+  spendingLimits        SpendingLimit[]        @relation("SpendingLimitSetter")
+  requestedLeaves       LeaveRequest[]         @relation("ParentLeaveRequester")
+  decidedTeacherLeaves  TeacherLeave[]         @relation("TeacherLeaveDecider")
+  approvedLeaves        LeaveRequest[]         @relation("LeaveApprover")
+  createdAnnouncements  Announcement[]         @relation("AnnouncementCreator")
+  createdEvents         SchoolEvent[]          @relation("SchoolEventCreator")
+  createdAssignments    Assignment[]           @relation("AssignmentCreator")
   gradedSubmissions     AssignmentSubmission[] @relation("AssignmentSubmissionGrader")
   teacher               Teacher?
   parent                Parent?
-  refreshTokens         RefreshToken[]      @relation("UserRefreshTokens")
-  auditLogs             AuditLog[]          @relation("AuditLogUser")
+  refreshTokens         RefreshToken[]         @relation("UserRefreshTokens")
+  auditLogs             AuditLog[]             @relation("AuditLogUser")
   passwordResetCodes    PasswordResetCode[]
-  teacherConversations  ChatConversation[]  @relation("TeacherConversations")
-  parentConversations   ChatConversation[]  @relation("ParentConversations")
-  sentChatMessages      ChatMessage[]       @relation("SentChatMessages")
+  teacherConversations  ChatConversation[]     @relation("TeacherConversations")
+  parentConversations   ChatConversation[]     @relation("ParentConversations")
+  sentChatMessages      ChatMessage[]          @relation("SentChatMessages")
 
   recordedAttendance DailyAttendance[] @relation("DailyAttendanceRecorder")
 
@@ -99,11 +99,12 @@ model User {
   issuedInvoices       Invoice[]      @relation("InvoiceIssuer")
   receivedFeePayments  FeePayment[]   @relation("FeePaymentReceiver")
 
-  recordedBehaviors   BehaviorRecord[]   @relation("BehaviorRecorder")
-  processedLoans      BookLoan[]         @relation("BookLoanProcessor")
-  actionInterventions RiskIntervention[] @relation("InterventionActor")
-  recordedExpenses    Expense[]          @relation("ExpenseRecorder")
+  recordedBehaviors   BehaviorRecord[]     @relation("BehaviorRecorder")
+  processedLoans      BookLoan[]           @relation("BookLoanProcessor")
+  actionInterventions RiskIntervention[]   @relation("InterventionActor")
+  recordedExpenses    Expense[]            @relation("ExpenseRecorder")
   recordedSummerRegs  SummerRegistration[] @relation("SummerRegistrationRecorder")
+  classDismissals     ClassDismissal[]     @relation("ClassDismissalCreator")
 
   @@index([roleId])
   @@map("users")
@@ -263,6 +264,7 @@ model Class {
 
   classSubjects ClassSubject[]
   feeStructures FeeStructure[]
+  dismissals    ClassDismissal[]
 
   @@index([academicYear])
   @@map("classes")
@@ -325,10 +327,10 @@ model Student {
   leaveRequests   LeaveRequest[]
   invoices        Invoice[]
 
-  behaviorRecords BehaviorRecord[]
-  busStudent      BusStudent?
-  busLogs         BusLog[]
-  bookLoans       BookLoan[]
+  behaviorRecords       BehaviorRecord[]
+  busStudent            BusStudent?
+  busLogs               BusLog[]
+  bookLoans             BookLoan[]
   riskAssessments       StudentRiskAssessment[]
   interventions         RiskIntervention[]
   assignmentSubmissions AssignmentSubmission[]
@@ -477,21 +479,21 @@ enum LogType {
 }
 
 model AttendanceLog {
-  logId          Int      @id @default(autoincrement()) @map("log_id")
-  studentId      Int      @map("student_id")
-  cardId         Int?     @map("card_id")
-  logType        LogType  @map("log_type")
-  logTime        DateTime @default(now()) @map("log_time")
-  gateLocationEn String?  @map("gate_location_en") @db.VarChar(50)
-  gateLocationLo String?  @map("gate_location_lo") @db.VarChar(50)
-  isManualEntry  Boolean  @default(false) @map("is_manual_entry")
-  manualEntryBy  Int?     @map("manual_entry_by")
-  notified       Boolean  @default(false)
-  remark         String?  @map("remark") @db.VarChar(255)
+  logId             Int      @id @default(autoincrement()) @map("log_id")
+  studentId         Int      @map("student_id")
+  cardId            Int?     @map("card_id")
+  logType           LogType  @map("log_type")
+  logTime           DateTime @default(now()) @map("log_time")
+  gateLocationEn    String?  @map("gate_location_en") @db.VarChar(50)
+  gateLocationLo    String?  @map("gate_location_lo") @db.VarChar(50)
+  isManualEntry     Boolean  @default(false) @map("is_manual_entry")
+  manualEntryBy     Int?     @map("manual_entry_by")
+  notified          Boolean  @default(false)
+  remark            String?  @map("remark") @db.VarChar(255)
   // Punctuality at this scan (school start/end from the "attendanceScan" setting):
   // minutes late on the day's first check-in, minutes early on a check-out.
-  lateMinutes       Int?  @map("late_minutes")
-  earlyLeaveMinutes Int?  @map("early_leave_minutes")
+  lateMinutes       Int?     @map("late_minutes")
+  earlyLeaveMinutes Int?     @map("early_leave_minutes")
 
   student       Student @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
   card          Card?   @relation(fields: [cardId], references: [cardId], onDelete: SetNull)
@@ -521,20 +523,20 @@ enum AttendanceSource {
 // to AttendanceLog which only records gate taps. A student who forgot their card
 // has no taps but can still be marked present here by the teacher.
 model DailyAttendance {
-  id           Int              @id @default(autoincrement())
-  studentId    Int              @map("student_id")
-  date         DateTime         @db.Date // school-calendar (Asia/Vientiane) date
-  status       AttendanceStatus
-  source       AttendanceSource
-  firstCheckIn DateTime?        @map("first_check_in")
-  // Gate punctuality for the day: late on the first check-in; early on the last check-out
-  // (a student who leaves early and comes back counts by their final departure).
-  lateMinutes       Int?      @map("late_minutes")
-  lastCheckOut      DateTime? @map("last_check_out")
-  earlyLeaveMinutes Int?      @map("early_leave_minutes")
-  note         String?          @db.VarChar(255)
-  recordedBy   Int?             @map("recorded_by")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
+  id               Int              @id @default(autoincrement())
+  studentId        Int              @map("student_id")
+  date             DateTime         @db.Date // school-calendar (Asia/Vientiane) date
+  status           AttendanceStatus
+  source           AttendanceSource
+  firstCheckIn     DateTime?        @map("first_check_in")
+  // Gate times for punctuality. Minutes late/early are worked out from these with the
+  // current rules (school day, lunch break, class dismissals, approved leave), so a
+  // dismissal or leave recorded afterwards still counts.
+  afternoonCheckIn DateTime?        @map("afternoon_check_in") // first return from the lunch break
+  lastCheckOut     DateTime?        @map("last_check_out") // final departure (cleared when they come back)
+  note             String?          @db.VarChar(255)
+  recordedBy       Int?             @map("recorded_by")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
 
   student  Student @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
   recorder User?   @relation("DailyAttendanceRecorder", fields: [recordedBy], references: [userId], onDelete: SetNull)
@@ -625,20 +627,20 @@ model Grade {
 }
 
 model Shop {
-  shopId             Int       @id @default(autoincrement()) @map("shop_id")
-  shopNameEn         String    @map("shop_name_en") @db.VarChar(100)
-  shopNameLo         String    @map("shop_name_lo") @db.VarChar(100)
-  locationEn         String?   @map("location_en") @db.VarChar(100)
-  locationLo         String?   @map("location_lo") @db.VarChar(100)
-  descriptionEn      String?   @map("description_en") @db.Text
-  descriptionLo      String?   @map("description_lo") @db.Text
-  vendorName         String?   @map("vendor_name") @db.VarChar(150)
-  vendorPhone        String?   @map("vendor_phone") @db.VarChar(50)
-  rentalBillingType  String    @default("none") @map("rental_billing_type") @db.VarChar(30) // none, annual, monthly, installment
-  rentalAmount       Decimal?  @map("rental_amount") @db.Decimal(12, 2)
-  rentalNotes        String?   @map("rental_notes") @db.Text
-  isActive           Boolean   @default(true) @map("is_active")
-  createdAt          DateTime  @default(now()) @map("created_at")
+  shopId            Int      @id @default(autoincrement()) @map("shop_id")
+  shopNameEn        String   @map("shop_name_en") @db.VarChar(100)
+  shopNameLo        String   @map("shop_name_lo") @db.VarChar(100)
+  locationEn        String?  @map("location_en") @db.VarChar(100)
+  locationLo        String?  @map("location_lo") @db.VarChar(100)
+  descriptionEn     String?  @map("description_en") @db.Text
+  descriptionLo     String?  @map("description_lo") @db.Text
+  vendorName        String?  @map("vendor_name") @db.VarChar(150)
+  vendorPhone       String?  @map("vendor_phone") @db.VarChar(50)
+  rentalBillingType String   @default("none") @map("rental_billing_type") @db.VarChar(30) // none, annual, monthly, installment
+  rentalAmount      Decimal? @map("rental_amount") @db.Decimal(12, 2)
+  rentalNotes       String?  @map("rental_notes") @db.Text
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
 
   transactions   WalletTransaction[]
   blockedBy      BlockedShop[]
@@ -671,7 +673,6 @@ model ShopRentalPayment {
   @@index([academicYear])
   @@map("shop_rental_payments")
 }
-
 
 enum WalletStatus {
   active
@@ -1131,38 +1132,38 @@ model FeePayment {
 }
 
 model ExpenseCategory {
-  categoryId  Int       @id @default(autoincrement()) @map("category_id")
-  nameEn      String    @map("name_en") @db.VarChar(100)
-  nameLo      String    @map("name_lo") @db.VarChar(100)
-  icon        String?   @db.VarChar(50)
-  description String?   @db.VarChar(255)
-  isActive    Boolean   @default(true) @map("is_active")
-  createdAt   DateTime  @default(now()) @map("created_at")
+  categoryId  Int      @id @default(autoincrement()) @map("category_id")
+  nameEn      String   @map("name_en") @db.VarChar(100)
+  nameLo      String   @map("name_lo") @db.VarChar(100)
+  icon        String?  @db.VarChar(50)
+  description String?  @db.VarChar(255)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  expenses    Expense[]
+  expenses Expense[]
 
   @@map("expense_categories")
 }
 
 model Expense {
-  expenseId     Int              @id @default(autoincrement()) @map("expense_id")
-  expenseNo     String           @unique @map("expense_no") @db.VarChar(50)
-  categoryId    Int              @map("category_id")
-  academicYear  String           @map("academic_year") @db.VarChar(20)
-  title         String           @db.VarChar(200)
-  description   String?          @db.Text
-  amount        Decimal          @db.Decimal(12, 2)
-  expenseDate   DateTime         @map("expense_date") @db.Date
-  paymentMethod String           @default("cash") @map("payment_method") @db.VarChar(30) // cash, bank_transfer
-  paidTo        String?          @map("paid_to") @db.VarChar(150)
-  referenceNo   String?          @map("reference_no") @db.VarChar(100)
-  receiptUrl    String?          @map("receipt_url") @db.VarChar(255)
-  recordedBy    Int?             @map("recorded_by")
-  createdAt     DateTime         @default(now()) @map("created_at")
-  updatedAt     DateTime?        @updatedAt @map("updated_at")
+  expenseId     Int       @id @default(autoincrement()) @map("expense_id")
+  expenseNo     String    @unique @map("expense_no") @db.VarChar(50)
+  categoryId    Int       @map("category_id")
+  academicYear  String    @map("academic_year") @db.VarChar(20)
+  title         String    @db.VarChar(200)
+  description   String?   @db.Text
+  amount        Decimal   @db.Decimal(12, 2)
+  expenseDate   DateTime  @map("expense_date") @db.Date
+  paymentMethod String    @default("cash") @map("payment_method") @db.VarChar(30) // cash, bank_transfer
+  paidTo        String?   @map("paid_to") @db.VarChar(150)
+  referenceNo   String?   @map("reference_no") @db.VarChar(100)
+  receiptUrl    String?   @map("receipt_url") @db.VarChar(255)
+  recordedBy    Int?      @map("recorded_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime? @updatedAt @map("updated_at")
 
-  category      ExpenseCategory  @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
-  recorder      User?            @relation("ExpenseRecorder", fields: [recordedBy], references: [userId], onDelete: SetNull)
+  category ExpenseCategory @relation(fields: [categoryId], references: [categoryId], onDelete: Restrict)
+  recorder User?           @relation("ExpenseRecorder", fields: [recordedBy], references: [userId], onDelete: SetNull)
 
   @@index([categoryId])
   @@index([academicYear])
@@ -1182,9 +1183,9 @@ model Assignment {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  class   Class    @relation(fields: [classId], references: [classId], onDelete: Cascade)
-  subject Subject? @relation(fields: [subjectId], references: [subjectId], onDelete: SetNull)
-  creator User?    @relation("AssignmentCreator", fields: [createdBy], references: [userId], onDelete: SetNull)
+  class       Class                  @relation(fields: [classId], references: [classId], onDelete: Cascade)
+  subject     Subject?               @relation(fields: [subjectId], references: [subjectId], onDelete: SetNull)
+  creator     User?                  @relation("AssignmentCreator", fields: [createdBy], references: [userId], onDelete: SetNull)
   submissions AssignmentSubmission[]
 
   @@index([classId, dueDate])
@@ -1238,19 +1239,19 @@ model BehaviorCategory {
 }
 
 model BehaviorRecord {
-  recordId     Int               @id @default(autoincrement()) @map("record_id")
-  studentId    Int               @map("student_id")
-  categoryId   Int?              @map("category_id")
+  recordId     Int          @id @default(autoincrement()) @map("record_id")
+  studentId    Int          @map("student_id")
+  categoryId   Int?         @map("category_id")
   type         BehaviorType
-  titleEn      String            @map("title_en") @db.VarChar(150)
-  titleLo      String            @map("title_lo") @db.VarChar(150)
-  description  String?           @db.Text
-  points       Int               @default(5)
-  incidentDate DateTime          @default(now()) @map("incident_date")
-  actionTaken  String?           @map("action_taken") @db.VarChar(255)
-  notifyParent Boolean           @default(true) @map("notify_parent")
-  recordedBy   Int?              @map("recorded_by")
-  createdAt    DateTime          @default(now()) @map("created_at")
+  titleEn      String       @map("title_en") @db.VarChar(150)
+  titleLo      String       @map("title_lo") @db.VarChar(150)
+  description  String?      @db.Text
+  points       Int          @default(5)
+  incidentDate DateTime     @default(now()) @map("incident_date")
+  actionTaken  String?      @map("action_taken") @db.VarChar(255)
+  notifyParent Boolean      @default(true) @map("notify_parent")
+  recordedBy   Int?         @map("recorded_by")
+  createdAt    DateTime     @default(now()) @map("created_at")
 
   student  Student           @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
   category BehaviorCategory? @relation(fields: [categoryId], references: [categoryId], onDelete: SetNull)
@@ -1262,25 +1263,25 @@ model BehaviorRecord {
 
 // ─── 15. Transportation / School Bus (ລົດຮັບສົ່ງ) ─────────────
 model BusVehicle {
-  vehicleId   Int       @id @default(autoincrement()) @map("vehicle_id")
-  plateNumber String    @unique @map("plate_number") @db.VarChar(30)
-  model       String?   @db.VarChar(100)
-  capacity    Int       @default(15)
-  driverName  String    @map("driver_name") @db.VarChar(100)
-  driverPhone String    @map("driver_phone") @db.VarChar(50)
-  status        String        @default("active") @db.VarChar(30) // active, maintenance, inactive
-  currentLat    Float?        @map("current_lat") @db.Double
-  currentLng    Float?        @map("current_lng") @db.Double
-  speed         Float?        @db.Float
-  heading       Float?        @db.Float
-  lastGpsUpdate DateTime?     @map("last_gps_update")
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime?     @updatedAt @map("updated_at")
+  vehicleId     Int       @id @default(autoincrement()) @map("vehicle_id")
+  plateNumber   String    @unique @map("plate_number") @db.VarChar(30)
+  model         String?   @db.VarChar(100)
+  capacity      Int       @default(15)
+  driverName    String    @map("driver_name") @db.VarChar(100)
+  driverPhone   String    @map("driver_phone") @db.VarChar(50)
+  status        String    @default("active") @db.VarChar(30) // active, maintenance, inactive
+  currentLat    Float?    @map("current_lat") @db.Double
+  currentLng    Float?    @map("current_lng") @db.Double
+  speed         Float?    @db.Float
+  heading       Float?    @db.Float
+  lastGpsUpdate DateTime? @map("last_gps_update")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime? @updatedAt @map("updated_at")
 
-  routes        BusRoute[]
-  busStudents   BusStudent[]
-  busLogs       BusLog[]
-  busLocations  BusLocation[]
+  routes       BusRoute[]
+  busStudents  BusStudent[]
+  busLogs      BusLog[]
+  busLocations BusLocation[]
 
   @@map("bus_vehicles")
 }
@@ -1296,7 +1297,7 @@ model BusRoute {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime? @updatedAt @map("updated_at")
 
-  vehicle     BusVehicle?  @relation(fields: [vehicleId], references: [vehicleId], onDelete: SetNull)
+  vehicle      BusVehicle?   @relation(fields: [vehicleId], references: [vehicleId], onDelete: SetNull)
   busStudents  BusStudent[]
   busLogs      BusLog[]
   busLocations BusLocation[]
@@ -1418,15 +1419,15 @@ model StudentRiskAssessment {
 }
 
 model RiskIntervention {
-  interventionId Int       @id @default(autoincrement()) @map("intervention_id")
-  studentId      Int       @map("student_id")
-  assessmentId   Int?      @map("assessment_id")
-  title          String    @db.VarChar(150)
-  description    String    @db.Text
-  status         String    @default("pending") @db.VarChar(30) // pending, in_progress, resolved
-  actionBy       Int?      @map("action_by")
-  actionDate     DateTime  @default(now()) @map("action_date")
-  notes          String?   @db.Text
+  interventionId Int      @id @default(autoincrement()) @map("intervention_id")
+  studentId      Int      @map("student_id")
+  assessmentId   Int?     @map("assessment_id")
+  title          String   @db.VarChar(150)
+  description    String   @db.Text
+  status         String   @default("pending") @db.VarChar(30) // pending, in_progress, resolved
+  actionBy       Int?     @map("action_by")
+  actionDate     DateTime @default(now()) @map("action_date")
+  notes          String?  @db.Text
 
   student    Student                @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
   assessment StudentRiskAssessment? @relation(fields: [assessmentId], references: [assessmentId], onDelete: SetNull)
@@ -1438,17 +1439,17 @@ model RiskIntervention {
 
 // ─── Live Bus GPS Tracking ──────────────────────────────────
 model BusLocation {
-  locationId Int       @id @default(autoincrement()) @map("location_id")
-  vehicleId  Int       @map("vehicle_id")
-  routeId    Int?      @map("route_id")
-  latitude   Float     @db.Double
-  longitude  Float     @db.Double
-  speed      Float?    @db.Float
-  heading    Float?    @db.Float
-  timestamp  DateTime  @default(now())
+  locationId Int      @id @default(autoincrement()) @map("location_id")
+  vehicleId  Int      @map("vehicle_id")
+  routeId    Int?     @map("route_id")
+  latitude   Float    @db.Double
+  longitude  Float    @db.Double
+  speed      Float?   @db.Float
+  heading    Float?   @db.Float
+  timestamp  DateTime @default(now())
 
-  vehicle    BusVehicle @relation(fields: [vehicleId], references: [vehicleId], onDelete: Cascade)
-  route      BusRoute?  @relation(fields: [routeId], references: [routeId], onDelete: SetNull)
+  vehicle BusVehicle @relation(fields: [vehicleId], references: [vehicleId], onDelete: Cascade)
+  route   BusRoute?  @relation(fields: [routeId], references: [routeId], onDelete: SetNull)
 
   @@index([vehicleId, timestamp])
   @@index([routeId, timestamp])
@@ -1506,19 +1507,19 @@ enum PayrollItemStatus {
 }
 
 model PayrollPeriod {
-  periodId     Int           @id @default(autoincrement()) @map("period_id")
-  periodMonth  String        @unique @map("period_month") @db.VarChar(7) // "YYYY-MM"
-  nameEn       String        @map("name_en") @db.VarChar(100)
-  nameLo       String        @map("name_lo") @db.VarChar(100)
-  startDate    DateTime      @map("start_date") @db.Date
-  endDate      DateTime      @map("end_date") @db.Date
-  status       PayrollStatus @default(draft)
-  processedAt  DateTime?     @map("processed_at")
-  paidAt       DateTime?     @map("paid_at")
-  totalAmount  Decimal       @default(0) @map("total_amount") @db.Decimal(14, 2)
-  notes        String?       @map("notes") @db.Text
-  createdAt    DateTime      @default(now()) @map("created_at")
-  updatedAt    DateTime?     @updatedAt @map("updated_at")
+  periodId    Int           @id @default(autoincrement()) @map("period_id")
+  periodMonth String        @unique @map("period_month") @db.VarChar(7) // "YYYY-MM"
+  nameEn      String        @map("name_en") @db.VarChar(100)
+  nameLo      String        @map("name_lo") @db.VarChar(100)
+  startDate   DateTime      @map("start_date") @db.Date
+  endDate     DateTime      @map("end_date") @db.Date
+  status      PayrollStatus @default(draft)
+  processedAt DateTime?     @map("processed_at")
+  paidAt      DateTime?     @map("paid_at")
+  totalAmount Decimal       @default(0) @map("total_amount") @db.Decimal(14, 2)
+  notes       String?       @map("notes") @db.Text
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime?     @updatedAt @map("updated_at")
 
   items PayrollItem[]
 
@@ -1612,9 +1613,9 @@ model SummerRegistration {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime? @updatedAt @map("updated_at")
 
-  student        SummerStudent            @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
-  recorder       User?                    @relation("SummerRegistrationRecorder", fields: [recordedBy], references: [userId], onDelete: SetNull)
-  items          SummerRegistrationItem[]
+  student  SummerStudent            @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
+  recorder User?                    @relation("SummerRegistrationRecorder", fields: [recordedBy], references: [userId], onDelete: SetNull)
+  items    SummerRegistrationItem[]
 
   @@index([studentId])
   @@index([paymentStatus])
@@ -1623,18 +1624,35 @@ model SummerRegistration {
 }
 
 model SummerRegistrationItem {
-  itemId         Int      @id @default(autoincrement()) @map("item_id")
-  registrationId Int      @map("registration_id")
-  courseId       Int      @map("course_id")
-  monthNumber    Int      @map("month_number") // 1, 2, or 3
-  courseFee      Decimal  @map("course_fee") @db.Decimal(12, 2)
+  itemId         Int     @id @default(autoincrement()) @map("item_id")
+  registrationId Int     @map("registration_id")
+  courseId       Int     @map("course_id")
+  monthNumber    Int     @map("month_number") // 1, 2, or 3
+  courseFee      Decimal @map("course_fee") @db.Decimal(12, 2)
 
-  registration   SummerRegistration @relation(fields: [registrationId], references: [registrationId], onDelete: Cascade)
-  course         SummerCourse       @relation(fields: [courseId], references: [courseId], onDelete: Restrict)
+  registration SummerRegistration @relation(fields: [registrationId], references: [registrationId], onDelete: Cascade)
+  course       SummerCourse       @relation(fields: [courseId], references: [courseId], onDelete: Restrict)
 
   @@index([registrationId])
   @@index([courseId])
   @@map("summer_registration_items")
 }
 
+// A class let go before the normal end of the day (teacher absent, event, ...).
+// Students of that class leaving after `dismissedAt` are not counted as leaving early.
+model ClassDismissal {
+  id          Int      @id @default(autoincrement())
+  classId     Int      @map("class_id")
+  date        DateTime @db.Date // school-calendar date
+  dismissedAt String   @map("dismissed_at") @db.VarChar(5) // "HH:MM" school time
+  reason      String   @db.VarChar(255)
+  createdBy   Int?     @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
 
+  class   Class @relation(fields: [classId], references: [classId], onDelete: Cascade)
+  creator User? @relation("ClassDismissalCreator", fields: [createdBy], references: [userId], onDelete: SetNull)
+
+  @@unique([classId, date])
+  @@index([date])
+  @@map("class_dismissals")
+}

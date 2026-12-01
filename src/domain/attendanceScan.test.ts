@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ATTENDANCE_SCAN_DEFAULTS, earlyLeaveMinutes, lateMinutes, readAttendanceScanSettings, scanRepeatReason } from './attendanceScan';
+import { ATTENDANCE_SCAN_DEFAULTS, afternoonLate, dayPunctuality, earlyLeave, isLunchOut, morningLate, readAttendanceScanSettings, scanRepeatReason } from './attendanceScan';
 
 const s = { duplicateSeconds: 60, minStayMinutes: 30 };
 const at = (iso: string) => new Date(iso);
@@ -47,23 +47,53 @@ describe('scanRepeatReason', () => {
   });
 });
 
-describe('punctuality', () => {
-  const times = { schoolStart: '07:30', schoolEnd: '16:00' };
+describe('punctuality (08:00-17:00, lunch 12:00-13:00)', () => {
+  const day = ATTENDANCE_SCAN_DEFAULTS;
+  // Vientiane is UTC+7: 08:00 local = 01:00Z.
+  const local = (hhmm: string) => new Date(`2026-12-01T${String(Number(hhmm.slice(0, 2)) - 7).padStart(2, '0')}:${hhmm.slice(3)}:00Z`);
 
-  it('counts minutes late after the school start, in Vientiane time', () => {
-    expect(lateMinutes(new Date('2026-12-01T00:30:00Z'), times)).toBe(0); // 07:30
-    expect(lateMinutes(new Date('2026-12-01T00:42:00Z'), times)).toBe(12); // 07:42
-    expect(lateMinutes(new Date('2026-12-01T00:10:00Z'), times)).toBe(0); // early arrival
+  it('uses a Lao school day by default', () => {
+    expect(readAttendanceScanSettings(undefined)).toMatchObject({ schoolStart: '08:00', schoolEnd: '17:00', lunchBreak: true, lunchStart: '12:00', lunchEnd: '13:00' });
   });
 
-  it('counts minutes left before the school end', () => {
-    expect(earlyLeaveMinutes(new Date('2026-12-01T08:35:00Z'), times)).toBe(25); // 15:35
-    expect(earlyLeaveMinutes(new Date('2026-12-01T09:00:00Z'), times)).toBe(0); // 16:00
-    expect(earlyLeaveMinutes(new Date('2026-12-01T10:15:00Z'), times)).toBe(0); // after school
+  it('counts morning lateness, without the lunch break', () => {
+    expect(morningLate(local('08:00'), day)).toBe(0);
+    expect(morningLate(local('08:12'), day)).toBe(12);
+    expect(morningLate(local('13:30'), day)).toBe(270); // 4 h morning + 30 min afternoon
   });
 
-  it('reads school times and falls back on bad ones', () => {
-    expect(readAttendanceScanSettings({ schoolStart: '08:00', schoolEnd: '15:30' })).toMatchObject({ schoolStart: '08:00', schoolEnd: '15:30' });
-    expect(readAttendanceScanSettings({ schoolStart: '8:00', schoolEnd: '25:00' })).toMatchObject({ schoolStart: '07:30', schoolEnd: '16:00' });
+  it('counts coming back late from lunch', () => {
+    expect(afternoonLate(local('12:55'), day)).toBe(0);
+    expect(afternoonLate(local('13:20'), day)).toBe(20);
+  });
+
+  it('treats going out at lunch as a lunch out, and not returning as missing the afternoon', () => {
+    expect(isLunchOut(local('12:05'), day)).toBe(true);
+    expect(isLunchOut(local('11:50'), day)).toBe(false);
+    expect(earlyLeave(local('12:05'), day)).toBe(240); // 13:00-17:00
+    expect(earlyLeave(local('16:30'), day)).toBe(30);
+    expect(earlyLeave(local('10:00'), day)).toBe(360); // 10-12 + 13-17
+  });
+
+  it('does not count leaving after an early dismissal', () => {
+    expect(earlyLeave(local('14:05'), day, { dismissedAt: '14:00' })).toBe(0);
+    expect(earlyLeave(local('13:30'), day, { dismissedAt: '14:00' })).toBe(30);
+  });
+
+  it('excuses the whole day under an approved leave', () => {
+    expect(morningLate(local('10:00'), day, { excused: true })).toBe(0);
+    expect(earlyLeave(local('10:00'), day, { excused: true })).toBe(0);
+  });
+
+  it('sums a day and flags departures covered by a dismissal', () => {
+    const d = { firstCheckIn: local('08:10'), afternoonCheckIn: local('13:15'), lastCheckOut: local('17:05') };
+    expect(dayPunctuality(d, day)).toEqual({ late: 25, early: 0, dismissedEarly: false, excused: false });
+    const dismissed = { firstCheckIn: local('07:55'), afternoonCheckIn: null, lastCheckOut: local('14:10') };
+    expect(dayPunctuality(dismissed, day, { dismissedAt: '14:00' })).toEqual({ late: 0, early: 0, dismissedEarly: true, excused: false });
+    expect(dayPunctuality(dismissed, day)).toMatchObject({ early: 170, dismissedEarly: false });
+  });
+
+  it('turns off a lunch break that does not fit inside the school day', () => {
+    expect(readAttendanceScanSettings({ lunchStart: '18:00', lunchEnd: '19:00' }).lunchBreak).toBe(false);
   });
 });

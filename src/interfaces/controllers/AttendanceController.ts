@@ -6,6 +6,7 @@ import { teacherHasClass } from '../../infrastructure/repositories/AcademicYear'
 import MarkAutoAbsences from '../../application/use-cases/attendance/MarkAutoAbsences';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
+import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
 
 // Teachers may only read/mark attendance for their own classes.
 const assertTeacherClass = async (user, classId: number) => {
@@ -19,6 +20,7 @@ const scanCardUseCase = new ScanCard(
   attendanceRepository,
   dailyAttendanceRepository,
   settingsRepository,
+  punctualityRepository,
 );
 
 const markAutoAbsences = new MarkAutoAbsences();
@@ -68,6 +70,55 @@ class AttendanceController {
         limit: limit ? Number(limit) : undefined,
       });
       res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /attendance/dismissals?from=&to=&classId= — classes let go early (teachers: their class only)
+  async listDismissals(req, res, next) {
+    try {
+      const classId = req.query.classId ? Number(req.query.classId) : undefined;
+      if (req.user?.role === 'teacher') {
+        if (!classId) throw Object.assign(new Error('classId is required'), { statusCode: 400 });
+        await assertTeacherClass(req.user, classId);
+      }
+      const dismissals = await punctualityRepository.listDismissals({ from: String(req.query.from), to: String(req.query.to), classId });
+      res.json({ success: true, data: { dismissals } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // POST /attendance/dismissals { classId, date, dismissedAt, reason } — one per class and day (saving again updates it)
+  async saveDismissal(req, res, next) {
+    try {
+      const { classId, date, dismissedAt, reason } = req.body;
+      await assertTeacherClass(req.user, Number(classId));
+      const dismissal = await punctualityRepository.saveDismissal({ classId: Number(classId), date, dismissedAt, reason, createdBy: req.user.userId });
+      auditLogRepository.log({
+        userId: req.user.userId, action: 'create', entityType: 'class_dismissal', entityId: dismissal.id,
+        detail: { classId: Number(classId), date, dismissedAt, reason }, ipAddress: req.ip,
+      });
+      res.status(201).json({ success: true, data: { dismissal } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // DELETE /attendance/dismissals/:id
+  async deleteDismissal(req, res, next) {
+    try {
+      const id = Number(req.params.id);
+      const existing = await punctualityRepository.findDismissal(id);
+      if (!existing) throw Object.assign(new Error('Dismissal not found'), { statusCode: 404 });
+      await assertTeacherClass(req.user, existing.classId);
+      await punctualityRepository.deleteDismissal(id);
+      auditLogRepository.log({
+        userId: req.user.userId, action: 'delete', entityType: 'class_dismissal', entityId: id,
+        detail: { classId: existing.classId, dismissedAt: existing.dismissedAt, reason: existing.reason }, ipAddress: req.ip,
+      });
+      res.json({ success: true });
     } catch (error) {
       next(error);
     }

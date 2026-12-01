@@ -1,17 +1,21 @@
 import dispatcher from '../../../infrastructure/notifications/NotificationDispatcher';
-import { earlyLeaveMinutes, lateMinutes, readAttendanceScanSettings, scanRepeatReason } from '../../../domain/attendanceScan';
+import {
+  afternoonLate, earlyLeave, isLunchOut, morningLate, readAttendanceScanSettings, scanRepeatReason, type DayRules,
+} from '../../../domain/attendanceScan';
 
 class ScanCard {
   cardRepository: any;
   attendanceRepository: any;
   dailyAttendanceRepository: any;
   settingsRepository: { get(key: string): Promise<unknown> };
+  punctualityRepository: { rulesFor(studentId: number, when: Date): Promise<DayRules> };
 
-  constructor(cardRepository, attendanceRepository, dailyAttendanceRepository, settingsRepository) {
+  constructor(cardRepository, attendanceRepository, dailyAttendanceRepository, settingsRepository, punctualityRepository) {
     this.cardRepository = cardRepository;
     this.attendanceRepository = attendanceRepository;
     this.dailyAttendanceRepository = dailyAttendanceRepository;
     this.settingsRepository = settingsRepository;
+    this.punctualityRepository = punctualityRepository;
   }
 
   async execute(cardUid, gateLocation) {
@@ -27,7 +31,11 @@ class ScanCard {
       throw Object.assign(new Error(`Card is ${card.status}`), { statusCode: 409 });
     }
 
-    const settings = readAttendanceScanSettings(await this.settingsRepository.get('attendanceScan'));
+    const [stored, rules] = await Promise.all([
+      this.settingsRepository.get('attendanceScan'),
+      this.punctualityRepository.rulesFor(card.studentId, new Date()),
+    ]);
+    const settings = readAttendanceScanSettings(stored);
 
     // Decide and write under a lock on the student, so two reads of the same card
     // arriving together cannot both become new logs.
@@ -38,17 +46,23 @@ class ScanCard {
       if (repeat) return { repeat, log: lastLog };
 
       const logType = lastLog && lastLog.logType === 'check_in' ? 'check_out' : 'check_in';
+      // first = the day's arrival; afternoon = back from a lunch-break check-out;
+      // return = back after going out at another time (no lateness).
+      const kind = logType === 'check_out' ? 'out'
+        : !lastLog ? 'first'
+          : isLunchOut(new Date(lastLog.logTime), settings) ? 'afternoon' : 'return';
       const log = await this.attendanceRepository.create({
         studentId: card.studentId,
         cardId: card.cardId,
         logType,
         gateLocationEn: gateLocation,
         gateLocationLo: gateLocation,
-        // Late only counts on the day's first arrival, not on coming back after going out.
-        lateMinutes: logType === 'check_in' && !lastLog ? lateMinutes(now, settings) : null,
-        earlyLeaveMinutes: logType === 'check_out' ? earlyLeaveMinutes(now, settings) : null,
+        // Minutes as they stand at this scan, for the kiosk; reports recompute from gate times.
+        lateMinutes: kind === 'first' ? morningLate(now, settings, rules) : kind === 'afternoon' ? afternoonLate(now, settings, rules) : null,
+        // A lunch-break exit is not an early leave unless they fail to come back (the report sees that).
+        earlyLeaveMinutes: kind === 'out' && !isLunchOut(now, settings) ? earlyLeave(now, settings, rules) : null,
       }, tx);
-      return { repeat: null, log };
+      return { repeat: null, log, kind };
     });
 
     const student = card.student;
@@ -81,13 +95,15 @@ class ScanCard {
     const attendanceLog = outcome.log;
     const logType = attendanceLog.logType;
 
-    if (logType === 'check_in' && attendanceLog.lateMinutes == null) {
-      // Coming back after going out earlier today.
+    const lunchOut = outcome.kind === 'out' && isLunchOut(new Date(attendanceLog.logTime), settings);
+    if (outcome.kind === 'first') {
+      await this.dailyAttendanceRepository.recordCheckIn(card.studentId, attendanceLog.logTime, (attendanceLog.lateMinutes ?? 0) > 0);
+    } else if (outcome.kind === 'afternoon') {
+      await this.dailyAttendanceRepository.recordAfternoonReturn(card.studentId, attendanceLog.logTime);
+    } else if (outcome.kind === 'return') {
       await this.dailyAttendanceRepository.clearCheckOut(card.studentId, attendanceLog.logTime);
-    } else if (logType === 'check_in') {
-      await this.dailyAttendanceRepository.recordCheckIn(card.studentId, attendanceLog.logTime, attendanceLog.lateMinutes ?? 0);
     } else {
-      await this.dailyAttendanceRepository.recordCheckOut(card.studentId, attendanceLog.logTime, attendanceLog.earlyLeaveMinutes ?? 0);
+      await this.dailyAttendanceRepository.recordCheckOut(card.studentId, attendanceLog.logTime);
     }
 
     const timeStr = new Date(attendanceLog.logTime).toLocaleString('en-GB', {
@@ -114,6 +130,13 @@ class ScanCard {
       gateLocation: attendanceLog.gateLocationEn ?? null,
       lateMinutes: attendanceLog.lateMinutes ?? null,
       earlyLeaveMinutes: attendanceLog.earlyLeaveMinutes ?? null,
+      // For the kiosk: a lunch-break exit (expected back by lunchEnd), an afternoon
+      // return, an early class dismissal or an approved leave for today.
+      lunchOut,
+      lunchEnd: lunchOut ? settings.lunchEnd : null,
+      afternoon: outcome.kind === 'afternoon',
+      dismissedAt: rules.dismissedAt ?? null,
+      excused: !!rules.excused,
       studentId: card.studentId,
       cardUid,
       time: attendanceLog.logTime,
