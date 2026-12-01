@@ -9,7 +9,7 @@ class UpdateTeacherUseCase { userAdminRepository?: any;
       fullNameEn, fullNameLo, email, phoneNumber, isActive,
       gender, specialization, qualification,
       hireDate, salary, bankName, bankAccountName, bankAccountNumber,
-      provinceId, districtId, village, address, notes,
+      provinceId, districtId, village, unit, address, notes,
     } = data;
 
     const userData: any = {};
@@ -32,6 +32,7 @@ class UpdateTeacherUseCase { userAdminRepository?: any;
     if (provinceId !== undefined) teacherData.provinceId = provinceId;
     if (districtId !== undefined) teacherData.districtId = districtId;
     if (village !== undefined) teacherData.village = village;
+    if (unit !== undefined) teacherData.unit = unit;
     if (address !== undefined) teacherData.address = address;
     if (notes !== undefined) teacherData.notes = notes;
 

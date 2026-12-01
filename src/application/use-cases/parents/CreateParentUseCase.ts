@@ -9,7 +9,7 @@ class CreateParentUseCase { userAdminRepository?: any;
       // User fields
       fullNameEn, fullNameLo, phoneNumber, isActive,
       // Parent fields
-      occupation, provinceId, districtId, village, address,
+      occupation, provinceId, districtId, village, unit, address,
       emergencyContact, nationalId,
     } = data;
 
@@ -24,6 +24,7 @@ class CreateParentUseCase { userAdminRepository?: any;
       ...(provinceId !== undefined ? { provinceId } : {}),
       ...(districtId !== undefined ? { districtId } : {}),
       ...(village !== undefined ? { village } : {}),
+      ...(unit !== undefined ? { unit } : {}),
       ...(address !== undefined ? { address } : {}),
       ...(emergencyContact ? { emergencyContact } : {}),
       ...(nationalId !== undefined ? { nationalId } : {}),

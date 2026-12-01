@@ -97,6 +97,7 @@ const studentBase = {
   nationalityEn: z.string().max(50).optional(),
   nationalityLo: z.string().max(50).optional(),
   village: z.string().max(100).optional(),
+  unit: z.string().max(50).nullable().optional(),
   provinceId: z.coerce.number().int().positive().nullable().optional(),
   districtId: z.coerce.number().int().positive().nullable().optional(),
   address: z.string().max(100).optional(),
@@ -244,6 +245,7 @@ const teacherBase = {
   provinceId: z.coerce.number().int().positive().nullable().optional(),
   districtId: z.coerce.number().int().positive().nullable().optional(),
   village: z.string().max(100).optional(),
+  unit: z.string().max(50).nullable().optional(),
   address: z.string().max(100).optional(),
   notes: z.string().optional(),
 };
@@ -269,6 +271,7 @@ const parentBase = {
   provinceId: z.coerce.number().int().positive().nullable().optional(),
   districtId: z.coerce.number().int().positive().nullable().optional(),
   village: z.string().max(100).optional(),
+  unit: z.string().max(50).nullable().optional(),
   address: z.string().max(100).optional(),
   emergencyContact: laoPhone,
   nationalId: z.string().max(30).optional(),

@@ -71,6 +71,20 @@ class StudentRepository {
         parentStudents: {
           include: { parent: { select: { userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true } } },
         },
+        invoices: {
+          orderBy: { invoiceId: 'asc' },
+          take: 1,
+          select: {
+            feeStructure: {
+              select: {
+                feeStructureId: true,
+                amount: true,
+                academicYear: true,
+                feeType: { select: { nameEn: true, nameLo: true } },
+              },
+            },
+          },
+        },
         ...ADDRESS_INCLUDE,
       },
     });

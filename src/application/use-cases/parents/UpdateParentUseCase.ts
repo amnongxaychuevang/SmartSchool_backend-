@@ -7,7 +7,7 @@ class UpdateParentUseCase { userAdminRepository?: any;
   async execute(parentId, data) {
     const {
       fullNameEn, fullNameLo, phoneNumber, isActive,
-      occupation, provinceId, districtId, village, address,
+      occupation, provinceId, districtId, village, unit, address,
       emergencyContact, nationalId,
     } = data;
 
@@ -22,6 +22,7 @@ class UpdateParentUseCase { userAdminRepository?: any;
     if (provinceId !== undefined) parentData.provinceId = provinceId;
     if (districtId !== undefined) parentData.districtId = districtId;
     if (village !== undefined) parentData.village = village;
+    if (unit !== undefined) parentData.unit = unit;
     if (address !== undefined) parentData.address = address;
     if (emergencyContact !== undefined) parentData.emergencyContact = emergencyContact || null;
     if (nationalId !== undefined) parentData.nationalId = nationalId;

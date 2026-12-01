@@ -196,6 +196,7 @@ model Teacher {
   provinceId        Int?        @map("province_id")
   districtId        Int?        @map("district_id")
   village           String?     @db.VarChar(100)
+  unit              String?     @db.VarChar(50)
   address           String?     @map("address") @db.Text // house no. / details
   notes             String?     @map("notes") @db.Text
   createdAt         DateTime    @default(now()) @map("created_at")
@@ -224,6 +225,7 @@ model Parent {
   provinceId       Int?      @map("province_id")
   districtId       Int?      @map("district_id")
   village          String?   @db.VarChar(100)
+  unit             String?   @db.VarChar(50)
   address          String?   @map("address") @db.Text // house no. / details
   emergencyContact String?   @map("emergency_contact") @db.VarChar(20)
   nationalId       String?   @map("national_id") @db.VarChar(30)
@@ -291,6 +293,7 @@ model Student {
   nationalityLo  String        @default("ລາວ") @map("nationality_lo") @db.VarChar(50)
   // Address: village/house are free text; province and district come from the reference tables.
   village        String?       @db.VarChar(100)
+  unit           String?       @db.VarChar(50)
   provinceId     Int?          @map("province_id")
   districtId     Int?          @map("district_id")
   address        String?       @db.Text // house no. / street / extra detail
