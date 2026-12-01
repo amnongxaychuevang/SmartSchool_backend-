@@ -60,6 +60,22 @@ export const dailyAttendanceQuerySchema = z.object({
   classId: z.coerce.number().int().positive(),
   date: isoDate,
 });
+// ─── Shop payouts (the school paying each shop its card takings) ───
+export const shopPayoutCreateSchema = z.object({
+  shopId: z.coerce.number().int().positive(),
+  date: isoDate,
+  amount: z.coerce.number().positive().max(1_000_000_000),
+  method: z.enum(['cash', 'bank_transfer']),
+  referenceNo: z.string().trim().max(80).nullable().optional(),
+  note: z.string().trim().max(255).nullable().optional(),
+});
+export const shopPayoutDayQuerySchema = z.object({ date: isoDate.optional() });
+export const shopStatementQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  shopId: z.coerce.number().int().positive().optional(),
+}).refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 92, { message: 'Choose up to 3 months', path: ['to'] });
+
 export const dismissalListQuerySchema = z.object({
   from: isoDate,
   to: isoDate,

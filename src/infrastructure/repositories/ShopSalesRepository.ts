@@ -1,0 +1,217 @@
+import prisma from '../database/PrismaClient';
+import { dailySales, owedFor, type DaySales } from '../../domain/shopSales';
+import { addDays, schoolDateString, schoolDateValue, startOfSchoolDay } from '../../domain/schoolTime';
+
+const fail = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
+
+/** The instant a school day (YYYY-MM-DD, Vientiane) starts. */
+const dayStart = (ymd: string) => startOfSchoolDay(new Date(`${ymd}T12:00:00+07:00`));
+
+const payoutView = (p: any) => p && ({
+  payoutId: p.payoutId,
+  shopId: p.shopId,
+  date: schoolDateString(p.businessDate),
+  salesAmount: Number(p.salesAmount),
+  amount: Number(p.amount),
+  method: p.method,
+  referenceNo: p.referenceNo,
+  slipUrl: p.slipUrl,
+  note: p.note,
+  paidAt: p.paidAt,
+  payer: p.payer ?? null,
+});
+
+export interface PayoutInput {
+  shopId: number;
+  date: string;
+  amount: number;
+  method: 'cash' | 'bank_transfer';
+  referenceNo?: string | null;
+  note?: string | null;
+}
+
+/**
+ * Shop takings and the school's daily payouts. Card sales are cashless: the student's
+ * wallet is charged and the money sits with the school until it pays the shop.
+ */
+class ShopSalesRepository {
+  /** Net sales per shop and day from `from` to `to` (inclusive, YYYY-MM-DD). */
+  async salesByDay(from: string, to: string, shopId?: number): Promise<DaySales[]> {
+    const rows = await prisma.walletTransaction.findMany({
+      where: {
+        transactionType: 'purchase',
+        shopId: shopId ?? { not: null },
+        createdAt: { gte: dayStart(from), lt: dayStart(schoolDateString(addDays(new Date(`${to}T12:00:00+07:00`), 1))) },
+      },
+      select: { shopId: true, createdAt: true, amount: true, refund: { select: { transactionId: true } } },
+    });
+    return dailySales(rows.map((r) => ({ shopId: r.shopId!, createdAt: r.createdAt, amount: Number(r.amount), refunded: !!r.refund })));
+  }
+
+  async payoutsBetween(from: string, to: string, shopId?: number) {
+    const payouts = await prisma.shopPayout.findMany({
+      where: { businessDate: { gte: schoolDateValue(from), lte: schoolDateValue(to) }, ...(shopId ? { shopId } : {}) },
+      include: { payer: { select: { fullNameEn: true, fullNameLo: true } } },
+      orderBy: { businessDate: 'desc' },
+    });
+    return payouts.map(payoutView);
+  }
+
+  /** Every active shop for one day: its sales, the payout (if made) and what is still owed. */
+  async dayOverview(date: string) {
+    const [shops, sales, payouts] = await Promise.all([
+      prisma.shop.findMany({
+        where: { OR: [{ isActive: true }, { transactions: { some: { createdAt: { gte: dayStart(date) } } } }] },
+        select: { shopId: true, shopNameLo: true, shopNameEn: true, sellers: { where: { isActive: true }, select: { fullNameLo: true, fullNameEn: true, phoneNumber: true }, take: 1 } },
+        orderBy: { shopNameEn: 'asc' },
+      }),
+      this.salesByDay(date, date),
+      this.payoutsBetween(date, date),
+    ]);
+    const rows = shops.map((s) => {
+      const day = sales.find((d) => d.shopId === s.shopId);
+      const payout = payouts.find((p) => p.shopId === s.shopId) ?? null;
+      const netAmount = day?.netAmount ?? 0;
+      return {
+        shopId: s.shopId,
+        shopNameLo: s.shopNameLo,
+        shopNameEn: s.shopNameEn,
+        seller: s.sellers[0] ?? null,
+        saleCount: day?.saleCount ?? 0,
+        refundedCount: day?.refundedCount ?? 0,
+        netAmount,
+        payout,
+        owed: owedFor(netAmount, payout?.amount),
+      };
+    });
+    return {
+      date,
+      shops: rows,
+      totals: {
+        netAmount: rows.reduce((s, r) => s + r.netAmount, 0),
+        paid: rows.reduce((s, r) => s + (r.payout?.amount ?? 0), 0),
+        owed: rows.reduce((s, r) => s + Math.max(0, r.owed), 0),
+      },
+    };
+  }
+
+  /** Days not (fully) paid yet, per shop, over the last `days` days up to today. */
+  async outstanding(days = 90, shopId?: number) {
+    const to = schoolDateString(new Date());
+    const from = schoolDateString(addDays(new Date(), -days));
+    const [sales, payouts, shops] = await Promise.all([
+      this.salesByDay(from, to, shopId),
+      this.payoutsBetween(from, to, shopId),
+      prisma.shop.findMany({ select: { shopId: true, shopNameLo: true, shopNameEn: true } }),
+    ]);
+    const paid = new Map<string, number>(payouts.map((p) => [`${p.shopId}|${p.date}`, Number(p.amount)]));
+    const perShop = new Map<number, { shopId: number; days: { date: string; owed: number }[]; owed: number }>();
+    for (const d of sales) {
+      const owed = owedFor(d.netAmount, paid.get(`${d.shopId}|${d.date}`));
+      if (owed === 0) continue;
+      const entry = perShop.get(d.shopId) ?? { shopId: d.shopId, days: [], owed: 0 };
+      entry.days.push({ date: d.date, owed });
+      entry.owed += owed;
+      perShop.set(d.shopId, entry);
+    }
+    const names = new Map<number, { shopNameLo: string; shopNameEn: string }>(shops.map((s) => [s.shopId, s]));
+    const rows = [...perShop.values()].map((e) => ({ ...e, shopNameLo: names.get(e.shopId)?.shopNameLo ?? '', shopNameEn: names.get(e.shopId)?.shopNameEn ?? '' }));
+    return { from, to, shops: rows, owed: rows.reduce((s, r) => s + r.owed, 0) };
+  }
+
+  /** One shop's days (sales + payout) for its seller's statement. */
+  async shopStatement(shopId: number, from: string, to: string) {
+    const [sales, payouts] = await Promise.all([this.salesByDay(from, to, shopId), this.payoutsBetween(from, to, shopId)]);
+    const dates = [...new Set([...sales.map((d) => d.date), ...payouts.map((p) => p.date)])].sort().reverse();
+    const days = dates.map((date) => {
+      const day = sales.find((d) => d.date === date);
+      const payout = payouts.find((p) => p.date === date) ?? null;
+      const netAmount = day?.netAmount ?? 0;
+      return { date, saleCount: day?.saleCount ?? 0, refundedCount: day?.refundedCount ?? 0, netAmount, payout, owed: owedFor(netAmount, payout?.amount) };
+    });
+    return {
+      from, to, days,
+      totals: {
+        netAmount: days.reduce((s, d) => s + d.netAmount, 0),
+        paid: days.reduce((s, d) => s + (d.payout?.amount ?? 0), 0),
+        owed: days.reduce((s, d) => s + Math.max(0, d.owed), 0),
+      },
+    };
+  }
+
+  /** Today's card sales at one shop, newest first, with their lines (the POS history). */
+  async todaySales(shopId: number) {
+    const sales = await prisma.walletTransaction.findMany({
+      where: { transactionType: 'purchase', shopId, createdAt: { gte: startOfSchoolDay() } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: {
+        transactionId: true, amount: true, createdAt: true, processedBy: true,
+        refund: { select: { transactionId: true } },
+        items: { select: { nameLo: true, nameEn: true, quantity: true } },
+        wallet: { select: { student: { select: { fullNameLo: true, fullNameEn: true, studentCode: true } } } },
+      },
+    });
+    return sales.map((s) => ({
+      transactionId: s.transactionId,
+      amount: Number(s.amount),
+      createdAt: s.createdAt,
+      processedBy: s.processedBy,
+      refunded: !!s.refund,
+      student: s.wallet.student,
+      items: s.items,
+    }));
+  }
+
+  /** Records that the shop was paid for a day. The day's net sales are kept for reference. */
+  async createPayout(input: PayoutInput, paidBy: number) {
+    const shop = await prisma.shop.findUnique({ where: { shopId: input.shopId }, select: { shopId: true } });
+    if (!shop) throw fail('Shop not found', 404);
+    const [day] = await this.salesByDay(input.date, input.date, input.shopId);
+    try {
+      const payout = await prisma.shopPayout.create({
+        data: {
+          shopId: input.shopId,
+          businessDate: schoolDateValue(input.date),
+          salesAmount: day?.netAmount ?? 0,
+          amount: input.amount,
+          method: input.method,
+          referenceNo: input.referenceNo || null,
+          note: input.note || null,
+          paidBy,
+        },
+        include: { payer: { select: { fullNameEn: true, fullNameLo: true } } },
+      });
+      return payoutView(payout);
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') throw fail('This shop was already paid for that day', 409);
+      throw err;
+    }
+  }
+
+  async findPayout(payoutId: number) {
+    const payout = await prisma.shopPayout.findUnique({ where: { payoutId } });
+    if (!payout) throw fail('Payout not found', 404);
+    return payout;
+  }
+
+  async deletePayout(payoutId: number) {
+    const payout = await this.findPayout(payoutId);
+    await prisma.shopPayout.delete({ where: { payoutId } });
+    return payoutView(payout);
+  }
+
+  async setSlip(payoutId: number, slipUrl: string | null) {
+    const before = await this.findPayout(payoutId);
+    const payout = await prisma.shopPayout.update({ where: { payoutId }, data: { slipUrl }, include: { payer: { select: { fullNameEn: true, fullNameLo: true } } } });
+    return { payout: payoutView(payout), previousUrl: before.slipUrl };
+  }
+
+  /** Active users who sell at the shop (they hear about its payouts). */
+  async sellerIds(shopId: number) {
+    const users = await prisma.user.findMany({ where: { posShopId: shopId, isActive: true }, select: { userId: true } });
+    return users.map((u) => u.userId);
+  }
+}
+
+export default new ShopSalesRepository();

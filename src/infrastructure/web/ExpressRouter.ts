@@ -7,6 +7,7 @@ import authController from '../../interfaces/controllers/AuthController';
 import attendanceController from '../../interfaces/controllers/AttendanceController';
 import walletController from '../../interfaces/controllers/WalletController';
 import shopProductController from '../../interfaces/controllers/ShopProductController';
+import shopSalesController from '../../interfaces/controllers/ShopSalesController';
 import walletAdminController from '../../interfaces/controllers/WalletAdminController';
 import studentController from '../../interfaces/controllers/StudentController';
 import ethnicityController from '../../interfaces/controllers/EthnicityController';
@@ -64,7 +65,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopStatementQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -338,6 +339,14 @@ router.get('/pos/categories', AuthMiddleware.verifyToken, AuthMiddleware.authori
 router.post('/pos/categories', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopCategoryCreateSchema), shopProductController.createCategory);
 router.put('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopCategoryUpdateSchema), shopProductController.updateCategory);
 router.delete('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.deleteCategory);
+// Shop takings and the school's daily payouts to the shops.
+router.get('/pos/sales/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), shopSalesController.today);
+router.get('/pos/sales/statement', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), validate(shopStatementQuerySchema, 'query'), shopSalesController.statement);
+router.get('/shop-payouts/day', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), validate(shopPayoutDayQuerySchema, 'query'), shopSalesController.day);
+router.get('/shop-payouts/outstanding', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopSalesController.outstanding);
+router.post('/shop-payouts', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shop_payouts'), validate(shopPayoutCreateSchema), shopSalesController.create);
+router.post('/shop-payouts/:id/slip', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shop_payouts'), uploadImage('slip'), shopSalesController.uploadSlip);
+router.delete('/shop-payouts/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shop_payouts'), shopSalesController.remove);
 router.get('/pos/context', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.posContext);
 router.post('/pos/undo/:transactionId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.undo);
 router.get('/wallet/card/:uid', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.lookupCard);

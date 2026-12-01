@@ -15,6 +15,7 @@ import { startAutoAbsenceJob } from './infrastructure/jobs/AutoAbsenceJob';
 import { startFeeReminderJob } from './infrastructure/jobs/FeeReminderJob';
 import { startDatabaseBackupJob } from './infrastructure/jobs/DatabaseBackupJob';
 import { startHolidayReminderJob } from './infrastructure/jobs/HolidayReminderJob';
+import { startShopPayoutReminderJob } from './infrastructure/jobs/ShopPayoutReminderJob';
 
 // Every token is signed with JWT_SECRET: a missing, short or sample value lets anyone
 // forge an admin token. Refuse to start in production rather than run like that.
@@ -110,3 +111,4 @@ startAutoAbsenceJob();
 startFeeReminderJob();
 startDatabaseBackupJob();
 startHolidayReminderJob();
+startShopPayoutReminderJob();
