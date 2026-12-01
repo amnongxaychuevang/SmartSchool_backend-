@@ -6,6 +6,7 @@ const router = Router();
 import authController from '../../interfaces/controllers/AuthController';
 import attendanceController from '../../interfaces/controllers/AttendanceController';
 import walletController from '../../interfaces/controllers/WalletController';
+import shopProductController from '../../interfaces/controllers/ShopProductController';
 import walletAdminController from '../../interfaces/controllers/WalletAdminController';
 import studentController from '../../interfaces/controllers/StudentController';
 import ethnicityController from '../../interfaces/controllers/EthnicityController';
@@ -63,7 +64,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -326,6 +327,13 @@ router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMidd
 
 // ─── Wallet (shop purchase) ─────────────────────────────
 // Point of sale: shops this cashier may use, and undoing their own recent sale.
+// Shop products (a seller manages their own shop's; staff name the shop).
+router.get('/pos/products', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage', 'finance.view']), shopProductController.list);
+router.post('/pos/products', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopProductCreateSchema), shopProductController.create);
+router.put('/pos/products/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopProductUpdateSchema), shopProductController.update);
+router.delete('/pos/products/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.delete);
+router.post('/pos/products/:id/photo', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), uploadImage('photo'), shopProductController.uploadPhoto);
+router.delete('/pos/products/:id/photo', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.deletePhoto);
 router.get('/pos/context', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.posContext);
 router.post('/pos/undo/:transactionId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.undo);
 router.get('/wallet/card/:uid', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.lookupCard);

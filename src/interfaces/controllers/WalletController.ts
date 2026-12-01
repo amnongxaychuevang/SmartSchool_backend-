@@ -6,6 +6,7 @@ import cardRepository from '../../infrastructure/repositories/CardRepository';
 import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import posRepository from '../../infrastructure/repositories/PosRepository';
+import shopProductRepository from '../../infrastructure/repositories/ShopProductRepository';
 import dispatcher from '../../infrastructure/notifications/NotificationDispatcher';
 import { startOfSchoolDay } from '../../domain/schoolTime';
 
@@ -98,22 +99,25 @@ class WalletController {
   // POST /wallet/process — charge the student who owns the scanned card.
   async processTransaction(req: Request | any, res: Response, next: NextFunction) {
     try {
-      const { cardUid, amount, shopId } = req.body;
+      const { cardUid, items, shopId } = req.body;
       const processedBy = req.user.userId;
       // A seller bound to a shop sells only for it, whatever the browser sends.
       const boundShopId = await posRepository.boundShopId(processedBy);
       if (boundShopId && Number(shopId) !== boundShopId) throw fail('You can only sell for your own shop', 403);
       const card = await usableCard(cardUid);
       const studentId = card.studentId;
+      // A cart is priced here from the shop's own products, never from the browser.
+      const cart = items ? await shopProductRepository.priceCart(Number(shopId), items) : null;
+      const amount = cart ? cart.total : req.body.amount;
 
-      const result = await processTransactionUseCase.execute(studentId, amount, shopId, processedBy);
+      const result = await processTransactionUseCase.execute(studentId, amount, shopId, processedBy, cart?.lines);
 
       auditLogRepository.log({
         userId: processedBy,
         action: 'create',
         entityType: 'wallet_transaction',
         entityId: result.transactionId,
-        detail: { studentId, cardUid: card.cardUid, amount, shopId },
+        detail: { studentId, cardUid: card.cardUid, amount, shopId, ...(cart ? { items: cart.lines.map((l) => ({ productId: l.productId, quantity: l.quantity })) } : {}) },
         ipAddress: req.ip,
       });
 

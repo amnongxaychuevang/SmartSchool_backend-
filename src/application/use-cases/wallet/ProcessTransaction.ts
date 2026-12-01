@@ -21,7 +21,7 @@ class ProcessTransaction { walletRepository: any; shopRepository: any; spendingL
    * @param {number} shopId
    * @param {number} processedBy
    */
-  async execute(studentId, amount, shopId, processedBy) {
+  async execute(studentId, amount, shopId, processedBy, lines?: { productId: number; nameLo: string; nameEn: string | null; unitPrice: number; quantity: number; lineTotal: number }[]) {
     if (!studentId || !amount || !shopId) {
       throw fail('Missing required fields for transaction', 400);
     }
@@ -53,6 +53,9 @@ class ProcessTransaction { walletRepository: any; shopRepository: any; spendingL
 
     const shopNameEn = shop.shopNameEn || shop.shopNameLo || `shop #${shopId}`;
     const shopNameLo = shop.shopNameLo || shop.shopNameEn || `ຮ້ານ #${shopId}`;
+    // What was bought, for the statement and the parents ("Pho ×1, Orange juice ×2").
+    const itemsLo = lines?.length ? lines.map((l) => `${l.nameLo} ×${l.quantity}`).join(', ') : '';
+    const itemsEn = lines?.length ? lines.map((l) => `${l.nameEn || l.nameLo} ×${l.quantity}`).join(', ') : '';
     const balanceBefore = wallet.balance;
     const balanceAfter = wallet.deductBalance(numericAmount);
 
@@ -64,8 +67,9 @@ class ProcessTransaction { walletRepository: any; shopRepository: any; spendingL
       balanceAfter,
       processedBy,
       referenceNo: `TX-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 8)}`,
-      descriptionEn: `Purchase at ${shopNameEn}`,
-      descriptionLo: `ຊຳລະເງິນທີ່ ${shopNameLo}`
+      descriptionEn: (`Purchase at ${shopNameEn}` + (itemsEn ? `: ${itemsEn}` : '')).slice(0, 255),
+      descriptionLo: (`ຊຳລະເງິນທີ່ ${shopNameLo}` + (itemsLo ? `: ${itemsLo}` : '')).slice(0, 255),
+      items: lines ?? [],
     };
 
     // Optimistic-locked write: guards against another concurrent purchase on the
@@ -88,9 +92,9 @@ class ProcessTransaction { walletRepository: any; shopRepository: any; spendingL
     dispatcher.notifyParents(
       studentId,
       'transaction',
-      `Purchase of ${kip(numericAmount)} LAK at ${shopNameEn}. Balance: ${kip(balanceAfter)} LAK.`
+      `Purchase of ${kip(numericAmount)} LAK at ${shopNameEn}${itemsEn ? ` (${itemsEn})` : ''}. Balance: ${kip(balanceAfter)} LAK.`
         + (low ? ` The balance is now below ${kip(threshold!)} LAK — please top up.` : ''),
-      `ຊຳລະເງິນ ${kip(numericAmount)} ກີບ ທີ່ ${shopNameLo}. ຍອດເຫຼືອ: ${kip(balanceAfter)} ກີບ.`
+      `ຊຳລະເງິນ ${kip(numericAmount)} ກີບ ທີ່ ${shopNameLo}${itemsLo ? ` (${itemsLo})` : ''}. ຍອດເຫຼືອ: ${kip(balanceAfter)} ກີບ.`
         + (low ? ` ຍອດເງິນຕ່ຳກວ່າ ${kip(threshold!)} ກີບແລ້ວ — ກະລຸນາເຕີມເງິນ.` : ''),
     ).catch(err => console.error('Failed to notify parent transaction:', err));
 

@@ -90,9 +90,27 @@ export const dailyAttendanceSaveSchema = z.object({
 // server can refuse lost or expired cards.
 export const walletProcessSchema = z.object({
   cardUid: z.string().trim().min(1).max(50),
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
+  // A typed-in amount, or the cart (priced on the server from the shop's products).
+  amount: z.coerce.number().positive("Amount must be greater than 0").optional(),
+  items: z.array(z.object({
+    productId: z.coerce.number().int().positive(),
+    quantity: z.coerce.number().int().min(1).max(99),
+  })).min(1).max(30).optional(),
   shopId: z.coerce.number().int().positive(),
-});
+}).refine((v) => !!v.amount !== !!v.items, { message: 'Send an amount or the items, not both', path: ['amount'] });
+
+export const SHOP_PRODUCT_CATEGORIES = ['food', 'drink', 'snack', 'stationery', 'other'] as const;
+const shopProductBase = {
+  shopId: z.coerce.number().int().positive().optional(), // staff only; a seller's own shop is used
+  nameLo: z.string().trim().min(1).max(100),
+  nameEn: z.string().trim().max(100).nullable().optional(),
+  category: z.enum(SHOP_PRODUCT_CATEGORIES).default('other'),
+  price: z.coerce.number().positive().max(10_000_000),
+  isAvailable: z.boolean().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+};
+export const shopProductCreateSchema = z.object(shopProductBase);
+export const shopProductUpdateSchema = z.object({ ...shopProductBase, category: z.enum(SHOP_PRODUCT_CATEGORIES).optional() }).partial();
 
 
 export const walletTopUpSchema = z.object({

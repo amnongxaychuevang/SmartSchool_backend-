@@ -80,9 +80,43 @@ class ReportController {
       const grandTotal = summary.reduce((s, r) => s + r.totalAmount, 0);
       const totalTransactions = summary.reduce((s, r) => s + r.transactionCount, 0);
 
+      // Sales by product (carts only; typed-in amounts have no product), refunded sales excluded.
+      const itemRows = await prisma.walletTransactionItem.groupBy({
+        by: ['productId', 'nameLo', 'nameEn'],
+        where: {
+          transaction: {
+            transactionType: 'purchase',
+            refund: { is: null },
+            shopId: { not: null },
+            createdAt: { gte: dateFrom, lte: dateTo },
+          },
+        },
+        _sum: { quantity: true, lineTotal: true },
+      });
+      const productShop = new Map<number, number>(
+        (await prisma.shopProduct.findMany({
+          where: { productId: { in: itemRows.map((r) => r.productId).filter((id): id is number => id != null) } },
+          select: { productId: true, shopId: true },
+        })).map((p) => [p.productId, p.shopId]),
+      );
+      const products = itemRows
+        .map((r) => {
+          const shopId = r.productId != null ? productShop.get(r.productId) ?? null : null;
+          return {
+            productId: r.productId,
+            nameLo: r.nameLo,
+            nameEn: r.nameEn,
+            shopId,
+            shop: shopId ? shopMap[shopId] ?? null : null,
+            quantity: r._sum.quantity ?? 0,
+            totalAmount: Number(r._sum.lineTotal ?? 0),
+          };
+        })
+        .sort((a, b) => b.totalAmount - a.totalAmount);
+
       res.json({
         success: true,
-        data: { summary, grandTotal, totalTransactions, from: dateFrom, to: dateTo },
+        data: { summary, products, grandTotal, totalTransactions, from: dateFrom, to: dateTo },
       });
     } catch (error) {
       next(error);

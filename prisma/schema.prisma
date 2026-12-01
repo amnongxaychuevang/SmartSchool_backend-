@@ -648,6 +648,7 @@ model Shop {
 
   transactions   WalletTransaction[]
   sellers        User[]              @relation("ShopSellers")
+  products       ShopProduct[]
   blockedBy      BlockedShop[]
   rentalPayments ShopRentalPayment[]
 
@@ -728,10 +729,51 @@ model WalletTransaction {
   topUpRequest TopUpRequest?
   refundOf     WalletTransaction? @relation("Refund", fields: [refundOfId], references: [transactionId], onDelete: Restrict, onUpdate: Restrict)
   refund       WalletTransaction? @relation("Refund")
+  items        WalletTransactionItem[]
 
   @@index([walletId, createdAt])
   @@index([transactionType])
   @@map("wallet_transactions")
+}
+
+// What a shop sells at the point of sale. No stock count: a product is simply on or off sale.
+model ShopProduct {
+  productId   Int      @id @default(autoincrement()) @map("product_id")
+  shopId      Int      @map("shop_id")
+  nameLo      String   @map("name_lo") @db.VarChar(100)
+  nameEn      String?  @map("name_en") @db.VarChar(100)
+  category    String   @default("other") @db.VarChar(20) // food, drink, snack, stationery, other
+  price       Decimal  @db.Decimal(10, 2)
+  photoUrl    String?  @map("photo_url") @db.VarChar(255)
+  isAvailable Boolean  @default(true) @map("is_available")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  shop  Shop                    @relation(fields: [shopId], references: [shopId], onDelete: Cascade)
+  sales WalletTransactionItem[]
+
+  @@index([shopId, isAvailable])
+  @@map("shop_products")
+}
+
+// The lines of a purchase, as sold (name and price kept even if the product changes later).
+model WalletTransactionItem {
+  itemId        Int      @id @default(autoincrement()) @map("item_id")
+  transactionId Int      @map("transaction_id")
+  productId     Int?     @map("product_id")
+  nameLo        String   @map("name_lo") @db.VarChar(100)
+  nameEn        String?  @map("name_en") @db.VarChar(100)
+  unitPrice     Decimal  @map("unit_price") @db.Decimal(10, 2)
+  quantity      Int
+  lineTotal     Decimal  @map("line_total") @db.Decimal(10, 2)
+
+  transaction WalletTransaction @relation(fields: [transactionId], references: [transactionId], onDelete: Cascade)
+  product     ShopProduct?      @relation(fields: [productId], references: [productId], onDelete: SetNull)
+
+  @@index([transactionId])
+  @@index([productId])
+  @@map("wallet_transaction_items")
 }
 
 enum TopUpMethod {

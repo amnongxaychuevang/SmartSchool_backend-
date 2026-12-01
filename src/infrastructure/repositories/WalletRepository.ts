@@ -208,6 +208,8 @@ class WalletRepository {
           descriptionLo: transactionData.descriptionLo,
           referenceNo: transactionData.referenceNo,
           processedBy: transactionData.processedBy ? parseInt(transactionData.processedBy) : null,
+          // The cart's lines, written with the purchase (all or nothing).
+          ...(transactionData.items?.length ? { items: { create: transactionData.items } } : {}),
         },
       });
 

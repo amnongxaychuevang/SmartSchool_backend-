@@ -159,3 +159,36 @@ describe('ProcessTransaction', () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe('ProcessTransaction with a cart', () => {
+  it('writes the lines with the purchase and names them in the statement and to parents', async () => {
+    const repos = makeRepos();
+    repos.walletRepository.findByStudentId.mockResolvedValue(makeWallet({ balance: 50000 }));
+    repos.shopRepository.findById.mockResolvedValue({ shopId: 5, isActive: true, shopNameLo: 'ຮ້ານ A', shopNameEn: 'Shop A' });
+    const useCase = new ProcessTransaction(repos.walletRepository, repos.shopRepository, repos.spendingLimitRepository, repos.settingsRepository);
+    const lines = [
+      { productId: 1, nameLo: 'ເຝີ', nameEn: 'Pho', unitPrice: 15000, quantity: 1, lineTotal: 15000 },
+      { productId: 2, nameLo: 'ນ້ຳສົ້ມ', nameEn: null, unitPrice: 5000, quantity: 2, lineTotal: 10000 },
+    ];
+
+    await useCase.execute(10, 25000, 5, 99, lines);
+
+    const data = repos.walletRepository.updateBalance.mock.calls[0][2];
+    expect(data.items).toEqual(lines);
+    expect(data.descriptionEn).toBe('Purchase at Shop A: Pho ×1, ນ້ຳສົ້ມ ×2');
+    expect(data.descriptionLo).toBe('ຊຳລະເງິນທີ່ ຮ້ານ A: ເຝີ ×1, ນ້ຳສົ້ມ ×2');
+  });
+
+  it('keeps the old description when there is no cart', async () => {
+    const repos = makeRepos();
+    repos.walletRepository.findByStudentId.mockResolvedValue(makeWallet({ balance: 50000 }));
+    repos.shopRepository.findById.mockResolvedValue({ shopId: 5, isActive: true, shopNameLo: 'ຮ້ານ A', shopNameEn: 'Shop A' });
+    const useCase = new ProcessTransaction(repos.walletRepository, repos.shopRepository, repos.spendingLimitRepository, repos.settingsRepository);
+
+    await useCase.execute(10, 3000, 5, 99);
+
+    const data = repos.walletRepository.updateBalance.mock.calls[0][2];
+    expect(data.items).toEqual([]);
+    expect(data.descriptionEn).toBe('Purchase at Shop A');
+  });
+});
