@@ -25,6 +25,8 @@ export const attendanceScanSchema = z.object({
 
 export const attendanceTodayQuerySchema = z.object({
   gate: z.string().trim().max(50).optional(),
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");

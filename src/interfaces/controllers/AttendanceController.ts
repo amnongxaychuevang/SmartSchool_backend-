@@ -58,11 +58,15 @@ class AttendanceController {
     }
   }
 
-  // GET /attendance/scans/today?gate= — today's gate logs for the kiosk, read from the database.
+  // GET /attendance/scans/today?gate=&page=&limit= — today's gate logs for the kiosk, from the database.
   async listTodayScans(req, res, next) {
     try {
-      const gate = typeof req.query.gate === 'string' && req.query.gate.trim() ? req.query.gate.trim() : undefined;
-      const result = await attendanceRepository.listToday({ gate });
+      const { gate, page, limit } = req.query;
+      const result = await attendanceRepository.listToday({
+        gate: typeof gate === 'string' && gate.trim() ? gate.trim() : undefined,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      });
       res.json({ success: true, data: result });
     } catch (error) {
       next(error);
