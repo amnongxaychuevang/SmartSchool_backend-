@@ -14,6 +14,15 @@ const prisma = new PrismaClient();
 type Category = 'food' | 'drink' | 'snack' | 'stationery' | 'other';
 type Item = [nameLo: string, nameEn: string, category: Category, price: number];
 
+// Each shop gets its own category for each kind it sells.
+const CATEGORY_NAMES: Record<Category, [lo: string, en: string, order: number]> = {
+  food: ['ອາຫານ', 'Food', 1],
+  drink: ['ເຄື່ອງດື່ມ', 'Drinks', 2],
+  snack: ['ຂະໜົມ', 'Snacks', 3],
+  stationery: ['ເຄື່ອງຂຽນ', 'Stationery', 4],
+  other: ['ອື່ນໆ', 'Other', 9],
+};
+
 const MENUS: Record<string, Item[]> = {
   // Noodle stall: hot dishes at lunch, plus water and add-ons.
   'Canteen Stall 2 – Noodles': [
@@ -81,8 +90,18 @@ async function main() {
       console.log(`- ${shop.shopNameLo}: already has ${shop._count.products} products, left as is`);
       continue;
     }
+    const categoryIds = new Map<Category, number>();
+    for (const kind of new Set(items.map((i) => i[2]))) {
+      const [lo, en, order] = CATEGORY_NAMES[kind];
+      const category = await prisma.shopProductCategory.upsert({
+        where: { shopId_nameLo: { shopId: shop.shopId, nameLo: lo } },
+        update: {},
+        create: { shopId: shop.shopId, nameLo: lo, nameEn: en, sortOrder: order },
+      });
+      categoryIds.set(kind, category.categoryId);
+    }
     await prisma.shopProduct.createMany({
-      data: items.map(([nameLo, nameEn, category, price], i) => ({ shopId: shop.shopId, nameLo, nameEn, category, price, sortOrder: i })),
+      data: items.map(([nameLo, nameEn, kind, price], i) => ({ shopId: shop.shopId, nameLo, nameEn, categoryId: categoryIds.get(kind)!, price, sortOrder: i })),
     });
     console.log(`✓ ${shop.shopNameLo}: ${items.length} products`);
   }

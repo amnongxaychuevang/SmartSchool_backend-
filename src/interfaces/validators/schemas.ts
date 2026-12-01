@@ -99,18 +99,24 @@ export const walletProcessSchema = z.object({
   shopId: z.coerce.number().int().positive(),
 }).refine((v) => !!v.amount !== !!v.items, { message: 'Send an amount or the items, not both', path: ['amount'] });
 
-export const SHOP_PRODUCT_CATEGORIES = ['food', 'drink', 'snack', 'stationery', 'other'] as const;
 const shopProductBase = {
   shopId: z.coerce.number().int().positive().optional(), // staff only; a seller's own shop is used
   nameLo: z.string().trim().min(1).max(100),
   nameEn: z.string().trim().max(100).nullable().optional(),
-  category: z.enum(SHOP_PRODUCT_CATEGORIES).default('other'),
+  categoryId: z.coerce.number().int().positive().nullable().optional(), // one of the shop's own categories
   price: z.coerce.number().positive().max(10_000_000),
   isAvailable: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
 };
 export const shopProductCreateSchema = z.object(shopProductBase);
-export const shopProductUpdateSchema = z.object({ ...shopProductBase, category: z.enum(SHOP_PRODUCT_CATEGORIES).optional() }).partial();
+export const shopProductUpdateSchema = z.object(shopProductBase).partial();
+export const shopCategoryCreateSchema = z.object({
+  shopId: z.coerce.number().int().positive().optional(),
+  nameLo: z.string().trim().min(1).max(60),
+  nameEn: z.string().trim().max(60).nullable().optional(),
+  sortOrder: z.coerce.number().int().min(0).max(9999).optional(),
+});
+export const shopCategoryUpdateSchema = shopCategoryCreateSchema.partial();
 
 
 export const walletTopUpSchema = z.object({

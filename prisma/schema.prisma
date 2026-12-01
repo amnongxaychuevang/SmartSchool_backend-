@@ -649,6 +649,7 @@ model Shop {
   transactions   WalletTransaction[]
   sellers        User[]              @relation("ShopSellers")
   products       ShopProduct[]
+  categories     ShopProductCategory[]
   blockedBy      BlockedShop[]
   rentalPayments ShopRentalPayment[]
 
@@ -742,7 +743,7 @@ model ShopProduct {
   shopId      Int      @map("shop_id")
   nameLo      String   @map("name_lo") @db.VarChar(100)
   nameEn      String?  @map("name_en") @db.VarChar(100)
-  category    String   @default("other") @db.VarChar(20) // food, drink, snack, stationery, other
+  categoryId  Int?     @map("category_id") // the shop's own category; null = uncategorised
   price       Decimal  @db.Decimal(10, 2)
   photoUrl    String?  @map("photo_url") @db.VarChar(255)
   isAvailable Boolean  @default(true) @map("is_available")
@@ -750,11 +751,29 @@ model ShopProduct {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  shop  Shop                    @relation(fields: [shopId], references: [shopId], onDelete: Cascade)
-  sales WalletTransactionItem[]
+  shop     Shop                    @relation(fields: [shopId], references: [shopId], onDelete: Cascade)
+  category ShopProductCategory?    @relation(fields: [categoryId], references: [categoryId], onDelete: SetNull)
+  sales    WalletTransactionItem[]
 
   @@index([shopId, isAvailable])
+  @@index([categoryId])
   @@map("shop_products")
+}
+
+// A shop's own product groups (e.g. Noodles, Drinks), managed by its seller.
+model ShopProductCategory {
+  categoryId Int      @id @default(autoincrement()) @map("category_id")
+  shopId     Int      @map("shop_id")
+  nameLo     String   @map("name_lo") @db.VarChar(60)
+  nameEn     String?  @map("name_en") @db.VarChar(60)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  shop     Shop          @relation(fields: [shopId], references: [shopId], onDelete: Cascade)
+  products ShopProduct[]
+
+  @@unique([shopId, nameLo])
+  @@map("shop_product_categories")
 }
 
 // The lines of a purchase, as sold (name and price kept even if the product changes later).

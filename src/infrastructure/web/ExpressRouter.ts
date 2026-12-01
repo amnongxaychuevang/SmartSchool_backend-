@@ -64,7 +64,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -334,6 +334,10 @@ router.put('/pos/products/:id', AuthMiddleware.verifyToken, AuthMiddleware.autho
 router.delete('/pos/products/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.delete);
 router.post('/pos/products/:id/photo', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), uploadImage('photo'), shopProductController.uploadPhoto);
 router.delete('/pos/products/:id/photo', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.deletePhoto);
+router.get('/pos/categories', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage', 'finance.view']), shopProductController.listCategories);
+router.post('/pos/categories', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopCategoryCreateSchema), shopProductController.createCategory);
+router.put('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopCategoryUpdateSchema), shopProductController.updateCategory);
+router.delete('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.deleteCategory);
 router.get('/pos/context', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.posContext);
 router.post('/pos/undo/:transactionId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.undo);
 router.get('/wallet/card/:uid', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.lookupCard);

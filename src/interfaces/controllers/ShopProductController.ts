@@ -22,8 +22,8 @@ async function shopFor(req, { write }: { write: boolean }): Promise<number> {
   return shopId;
 }
 
-const audit = (req, action: 'create' | 'update' | 'delete', productId: number, detail: unknown) =>
-  auditLogRepository.log({ userId: req.user.userId, action, entityType: 'shop_product', entityId: productId, detail, ipAddress: req.ip });
+const audit = (req, action: 'create' | 'update' | 'delete', productId: number, detail: unknown, entityType = 'shop_product') =>
+  auditLogRepository.log({ userId: req.user.userId, action, entityType, entityId: productId, detail, ipAddress: req.ip });
 
 class ShopProductController {
   // GET /pos/products?shopId=&available=1
@@ -70,6 +70,56 @@ class ShopProductController {
       const product = await shopProductRepository.delete(Number(req.params.id), shopId);
       removePhoto(product.photoUrl).catch(() => {});
       audit(req, 'delete', product.productId, { nameLo: product.nameLo, price: Number(product.price) });
+      res.json({ success: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // ─── Categories ───
+  // GET /pos/categories?shopId=
+  async listCategories(req, res, next) {
+    try {
+      const shopId = await shopFor(req, { write: false });
+      const categories = await shopProductRepository.listCategories(shopId);
+      res.json({ success: true, data: { shopId, categories: categories.map(({ _count, ...c }) => ({ ...c, productCount: _count.products })) } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // POST /pos/categories
+  async createCategory(req, res, next) {
+    try {
+      const shopId = await shopFor(req, { write: true });
+      const { shopId: _ignored, ...data } = req.body;
+      const category = await shopProductRepository.createCategory(shopId, data);
+      audit(req, 'create', category.categoryId, { shopId, ...data }, 'shop_product_category');
+      res.status(201).json({ success: true, data: { category } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // PUT /pos/categories/:id
+  async updateCategory(req, res, next) {
+    try {
+      const shopId = await shopFor(req, { write: true });
+      const { shopId: _ignored, ...data } = req.body;
+      const category = await shopProductRepository.updateCategory(Number(req.params.id), shopId, data);
+      audit(req, 'update', category.categoryId, data, 'shop_product_category');
+      res.json({ success: true, data: { category } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // DELETE /pos/categories/:id — its products stay, uncategorised.
+  async deleteCategory(req, res, next) {
+    try {
+      const shopId = await shopFor(req, { write: true });
+      const category = await shopProductRepository.deleteCategory(Number(req.params.id), shopId);
+      audit(req, 'delete', category.categoryId, { nameLo: category.nameLo }, 'shop_product_category');
       res.json({ success: true });
     } catch (error) {
       next(error);
