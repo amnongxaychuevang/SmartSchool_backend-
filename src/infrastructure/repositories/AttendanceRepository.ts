@@ -56,7 +56,13 @@ class AttendanceRepository {
           isManualEntry: true,
           remark: true,
           manualEnterer: { select: { fullNameEn: true, fullNameLo: true } },
-          student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
+          student: {
+            select: {
+              studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true,
+              // The student's class now (the kiosk shows it instead of the code).
+              classStudents: { where: { leftAt: null }, orderBy: { enrolledAt: 'desc' }, take: 1, select: { class: { select: { classNameEn: true, classNameLo: true } } } },
+            },
+          },
         },
       }),
       prisma.attendanceLog.groupBy({ by: ['logType'], where, _count: { _all: true } }),
