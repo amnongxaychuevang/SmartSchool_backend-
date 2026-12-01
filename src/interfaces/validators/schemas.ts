@@ -229,6 +229,18 @@ export const userCreateSchema = z
   .refine(hasLoginIdentifier, loginIdentifierError);
 export const userUpdateSchema = z.object(userBase).partial();
 
+// A new login account for a shop's seller, bound to the shop at once.
+export const shopSellerCreateSchema = z
+  .object({
+    fullNameLo: z.string().trim().min(1).max(150),
+    fullNameEn: z.string().trim().min(1).max(150),
+    phoneNumber: laoPhone,
+    email: z.email().max(150).optional(),
+    roleId: z.coerce.number().int().positive(),
+    password: z.string().min(6).max(100),
+  })
+  .refine(hasLoginIdentifier, loginIdentifierError);
+
 // ─── Own password ───────────────────────────────────────
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(100),

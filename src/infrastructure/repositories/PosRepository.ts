@@ -60,6 +60,32 @@ class PosRepository {
     }));
   }
 
+  /** Roles a seller account can have: admin-portal roles with finance.pos, never the admin role. */
+  async sellerRoles() {
+    return prisma.role.findMany({
+      where: { portal: 'admin', code: { not: SUPER_ROLE }, permissions: { some: { permission: 'finance.pos' } } },
+      select: { roleId: true, nameEn: true, nameLo: true, _count: { select: { permissions: true } } },
+      orderBy: { nameEn: 'asc' },
+    });
+  }
+
+  /** Creates a seller's login account already bound to the shop. */
+  async createSeller(shopId: number, data: { fullNameLo: string; fullNameEn: string; phoneNumber?: string | null; email?: string; roleId: number; passwordHash: string }) {
+    const shop = await prisma.shop.findUnique({ where: { shopId }, select: { shopId: true } });
+    if (!shop) throw fail('Shop not found', 404);
+    const roles = await this.sellerRoles();
+    if (!roles.some((r) => r.roleId === data.roleId)) throw fail('The role must have the point-of-sale permission (and not be the admin role)', 400);
+    try {
+      return await prisma.user.create({
+        data: { ...data, phoneNumber: data.phoneNumber ?? null, posShopId: shopId },
+        select: { userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true, email: true },
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') throw fail('This phone number or email is already used by another account', 409);
+      throw err;
+    }
+  }
+
   /** Makes exactly these users the shop's sellers (each user sells for one shop). */
   async setSellers(shopId: number, userIds: number[]) {
     const candidates = await this.sellerCandidates(shopId);
