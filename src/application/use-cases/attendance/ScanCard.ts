@@ -18,7 +18,7 @@ class ScanCard {
     this.punctualityRepository = punctualityRepository;
   }
 
-  async execute(cardUid, gateLocation) {
+  async execute(cardUid: string, gateLocation?: string) {
     if (!cardUid) {
       throw new Error('Card UID is required');
     }
@@ -30,6 +30,30 @@ class ScanCard {
     if (card.status !== 'active') {
       throw Object.assign(new Error(`Card is ${card.status}`), { statusCode: 409 });
     }
+    return this.record({ studentId: card.studentId, cardId: card.cardId, cardUid, student: card.student }, gateLocation);
+  }
+
+  /**
+   * Staff record a gate pass for a student without their card (forgotten, lost, reader
+   * down). Same rules as a scan; the log is flagged manual with who did it and why.
+   */
+  async executeManual(studentId: number, gateLocation: string | undefined, manual: { by: number; remark: string }) {
+    const subject = await this.cardRepository.findStudentForScan(studentId);
+    if (!subject) {
+      throw Object.assign(new Error('Student not found'), { statusCode: 404 });
+    }
+    if (subject.status !== 'active') {
+      throw Object.assign(new Error(`Student is ${subject.status}`), { statusCode: 409 });
+    }
+    return this.record({ studentId, cardId: subject.cardId, cardUid: subject.cardUid, student: subject.student }, gateLocation, manual);
+  }
+
+  private async record(
+    card: { studentId: number; cardId: number | null; cardUid: string | null; student: any },
+    gateLocation: string | undefined,
+    manual?: { by: number; remark: string },
+  ) {
+    const cardUid = card.cardUid;
 
     const [stored, rules] = await Promise.all([
       this.settingsRepository.get('attendanceScan'),
@@ -57,6 +81,7 @@ class ScanCard {
         logType,
         gateLocationEn: gateLocation,
         gateLocationLo: gateLocation,
+        ...(manual ? { isManualEntry: true, manualEntryBy: manual.by, remark: manual.remark } : {}),
         // Minutes as they stand at this scan, for the kiosk; reports recompute from gate times.
         lateMinutes: kind === 'first' ? morningLate(now, settings, rules) : kind === 'afternoon' ? afternoonLate(now, settings, rules) : null,
         // A lunch-break exit is not an early leave unless they fail to come back (the report sees that).

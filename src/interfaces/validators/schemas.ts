@@ -23,8 +23,20 @@ export const attendanceScanSchema = z.object({
   gateLocation: z.string().max(50).optional(),
 });
 
+export const MANUAL_ENTRY_REASONS = ['forgot_card', 'lost_card', 'scanner_down', 'other'] as const;
+export const manualEntrySchema = z.object({
+  studentId: z.coerce.number().int().positive(),
+  reason: z.enum(MANUAL_ENTRY_REASONS),
+  note: z.string().trim().max(200).optional(),
+  gateLocation: z.string().trim().max(50).optional(),
+}).refine((v) => v.reason !== 'other' || !!v.note, { message: 'Please describe the reason', path: ['note'] });
+export const manualEntryStudentQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+});
+
 export const attendanceTodayQuerySchema = z.object({
   gate: z.string().trim().max(50).optional(),
+  manual: z.enum(['1', 'true']).optional(),
   page: z.coerce.number().int().min(1).max(1000).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });

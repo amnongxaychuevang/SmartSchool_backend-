@@ -61,11 +61,42 @@ class AttendanceController {
     }
   }
 
-  // GET /attendance/scans/today?gate=&page=&limit= — today's gate logs for the kiosk, from the database.
+  // POST /attendance/manual-entry { studentId, reason, note?, gateLocation? } — record a gate pass for a student without their card.
+  async manualEntry(req, res, next) {
+    try {
+      const { studentId, reason, note, gateLocation } = req.body;
+      const remark = note ? `${reason}: ${note}` : reason;
+      const result = await scanCardUseCase.executeManual(Number(studentId), gateLocation || undefined, { by: req.user.userId, remark });
+      if (!result.duplicate) {
+        auditLogRepository.log({
+          userId: req.user.userId, action: 'create', entityType: 'attendance_manual_entry', entityId: result.logId,
+          detail: { studentId: Number(studentId), logType: result.logType, reason, note: note || undefined, gateLocation: gateLocation || undefined },
+          ipAddress: req.ip,
+        });
+        req.app.get('socketManager')?.toPermission(['attendance.manual_tap', 'attendance.manage'], 'live-feed-update', result);
+      }
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /attendance/manual-entry/students?search= — active students to pick from (no students.view needed).
+  async manualEntryStudents(req, res, next) {
+    try {
+      const students = await attendanceRepository.searchStudentsForManualEntry(String(req.query.search ?? ''));
+      res.json({ success: true, data: { students } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /attendance/scans/today?gate=&manual=1&page=&limit= — today's gate logs for the kiosk, from the database.
   async listTodayScans(req, res, next) {
     try {
-      const { gate, page, limit } = req.query;
+      const { gate, manual, page, limit } = req.query;
       const result = await attendanceRepository.listToday({
+        manual: manual === '1' || manual === 'true',
         gate: typeof gate === 'string' && gate.trim() ? gate.trim() : undefined,
         page: page ? Number(page) : undefined,
         limit: limit ? Number(limit) : undefined,

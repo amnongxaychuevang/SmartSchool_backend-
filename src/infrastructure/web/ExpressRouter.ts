@@ -59,7 +59,7 @@ import uploadPdf from '../../interfaces/middlewares/uploadPdf';
 import uploadAssignment from '../../interfaces/middlewares/uploadAssignment';
 import { saveSlip, savePaymentQr } from '../../infrastructure/storage/PhotoStorage';
 import {
-  loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema,
+  loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema, manualEntrySchema, manualEntryStudentQuerySchema,
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
@@ -308,9 +308,12 @@ router.put('/leave-requests/:id/status', AuthMiddleware.verifyToken, AuthMiddlew
 // ─── Attendance ─────────────────────────────────────────
 // Hit by unauthenticated gate hardware — protected by a shared device key instead of a user JWT.
 router.post('/attendance/scan', deviceKeyFailureLimiter, AuthMiddleware.verifyDeviceKey, deviceScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
-// Admin's manual/simulated tap: same use case as the gate, authenticated as a user
-// instead of with the device key (which must never reach a browser).
+// The browser kiosk (USB reader on a staff PC): same use case as the gate, authenticated
+// as a user instead of with the device key (which must never reach a browser).
 router.post('/attendance/scan/manual', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), kioskScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
+// Staff record a pass for a student without their card: flagged manual, reason required, audited.
+router.post('/attendance/manual-entry', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), kioskScanLimiter, validate(manualEntrySchema), attendanceController.manualEntry);
+router.get('/attendance/manual-entry/students', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), validate(manualEntryStudentQuerySchema, 'query'), attendanceController.manualEntryStudents);
 // Today's gate logs for the kiosk screen (survives reloads; same data on every gate).
 router.get('/attendance/scans/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['attendance.manual_tap', 'attendance.manage']), validate(attendanceTodayQuerySchema, 'query'), attendanceController.listTodayScans);
 // Classes let go early (teacher absent, event): leaving after that time is not an early leave.

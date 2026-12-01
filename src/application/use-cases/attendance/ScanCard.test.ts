@@ -155,3 +155,44 @@ describe('ScanCard', () => {
     expect(result.logType).toBe('check_out');
   });
 });
+
+describe('ScanCard.executeManual (on behalf, no card)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const subject = (status = 'active') => ({ status, cardId: null, cardUid: null, student: card.student });
+
+  function setupManual(status = 'active') {
+    const base = setup(null);
+    (base.useCase as any).cardRepository = { findStudentForScan: vi.fn().mockResolvedValue(subject(status)) };
+    return base;
+  }
+
+  it('records a check-in flagged manual, with who and why, under the same rules', async () => {
+    const { useCase, attendanceRepository, dailyAttendanceRepository } = setupManual();
+    const result = await useCase.executeManual(5, 'Main Gate', { by: 77, remark: 'forgot_card' });
+
+    expect(result.logType).toBe('check_in');
+    expect(result.lateMinutes).toBe(10);
+    expect(attendanceRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ studentId: 5, cardId: null, isManualEntry: true, manualEntryBy: 77, remark: 'forgot_card' }),
+      'tx',
+    );
+    expect(dailyAttendanceRepository.recordCheckIn).toHaveBeenCalled();
+  });
+
+  it('refuses a student who is not active', async () => {
+    const { useCase, attendanceRepository } = setupManual('transferred');
+    await expect(useCase.executeManual(5, undefined, { by: 77, remark: 'lost_card' })).rejects.toMatchObject({ statusCode: 409 });
+    expect(attendanceRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('does not flag card scans as manual', async () => {
+    const { useCase, attendanceRepository } = setup(null);
+    await useCase.execute('UID-5', 'Main Gate');
+    expect(attendanceRepository.create.mock.calls[0][0].isManualEntry).toBeUndefined();
+  });
+});

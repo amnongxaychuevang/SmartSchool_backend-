@@ -34,10 +34,11 @@ class AttendanceRepository {
    * One page of today's gate logs (newest first), optionally for one gate, with the
    * day's total and per-type counts (which cover every page).
    */
-  async listToday({ gate, page = 1, limit = 20 }: { gate?: string; page?: number; limit?: number } = {}) {
+  async listToday({ gate, manual, page = 1, limit = 20 }: { gate?: string; manual?: boolean; page?: number; limit?: number } = {}) {
     const where = {
       logTime: { gte: startOfSchoolDay() },
       ...(gate ? { gateLocationEn: gate } : {}),
+      ...(manual ? { isManualEntry: true } : {}),
     };
     const [logs, grouped] = await Promise.all([
       prisma.attendanceLog.findMany({
@@ -52,6 +53,9 @@ class AttendanceRepository {
           gateLocationEn: true,
           lateMinutes: true,
           earlyLeaveMinutes: true,
+          isManualEntry: true,
+          remark: true,
+          manualEnterer: { select: { fullNameEn: true, fullNameLo: true } },
           student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
         },
       }),
@@ -60,6 +64,31 @@ class AttendanceRepository {
     const count = (type: string) => grouped.find((g) => g.logType === type)?._count._all ?? 0;
     const counts = { checkIn: count('check_in'), checkOut: count('check_out') };
     return { logs, total: counts.checkIn + counts.checkOut, page, limit, counts };
+  }
+
+  /** Active students for the on-behalf form: name, code or card UID; with their class and card. */
+  async searchStudentsForManualEntry(search: string, limit = 20) {
+    const q = search.trim();
+    return prisma.student.findMany({
+      where: {
+        status: 'active',
+        ...(q ? {
+          OR: [
+            { studentCode: { contains: q } },
+            { fullNameEn: { contains: q } },
+            { fullNameLo: { contains: q } },
+            { cards: { some: { cardUid: { contains: q } } } },
+          ],
+        } : {}),
+      },
+      orderBy: { studentCode: 'asc' },
+      take: limit,
+      select: {
+        studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true,
+        classStudents: { where: { leftAt: null }, orderBy: { enrolledAt: 'desc' }, take: 1, select: { class: { select: { classNameEn: true, classNameLo: true } } } },
+        cards: { where: { status: 'active' }, take: 1, select: { cardUid: true } },
+      },
+    });
   }
 
   async create(data, db: Db = prisma) {
@@ -74,6 +103,7 @@ class AttendanceRepository {
         lateMinutes: data.lateMinutes ?? null,
         earlyLeaveMinutes: data.earlyLeaveMinutes ?? null,
         manualEntryBy: data.manualEntryBy ?? null,
+        remark: data.remark ?? null,
       },
     });
   }

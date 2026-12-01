@@ -103,6 +103,31 @@ class CardRepository {
     return { cardId: card.cardId, studentId: card.studentId, status: card.status, student: card.student };
   }
 
+  /** A student for an on-behalf gate entry: status, active card (if any) and the scan view fields. */
+  async findStudentForScan(studentId: number) {
+    const student = await prisma.student.findUnique({
+      where: { studentId },
+      select: {
+        studentId: true,
+        studentCode: true,
+        fullNameEn: true,
+        fullNameLo: true,
+        photoUrl: true,
+        status: true,
+        classStudents: {
+          where: { leftAt: null },
+          orderBy: { enrolledAt: 'desc' },
+          take: 1,
+          select: { class: { select: { classId: true, classNameEn: true, classNameLo: true } } },
+        },
+        cards: { where: { status: 'active' }, take: 1, select: { cardId: true, cardUid: true } },
+      },
+    });
+    if (!student) return null;
+    const { cards, status, ...view } = student;
+    return { status, cardId: cards[0]?.cardId ?? null, cardUid: cards[0]?.cardUid ?? null, student: view };
+  }
+
   /** Exact-UID lookup for the point of sale: the card, its student's current class and wallet. */
   async findForPos(cardUid: string) {
     return prisma.card.findUnique({
