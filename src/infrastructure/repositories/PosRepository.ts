@@ -1,5 +1,4 @@
 import prisma from '../database/PrismaClient';
-import { SUPER_ROLE } from '../../domain/permissions';
 
 const fail = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
 
@@ -26,77 +25,6 @@ class PosRepository {
       orderBy: { shopNameEn: 'asc' },
     });
     return { lockedShopId, shops };
-  }
-
-  /**
-   * Users who can be a shop's sellers: active admin-portal accounts whose role has
-   * finance.pos (not the all-powerful admin role), plus anyone already bound to it.
-   */
-  async sellerCandidates(shopId: number) {
-    const shop = await prisma.shop.findUnique({ where: { shopId }, select: { shopId: true } });
-    if (!shop) throw fail('Shop not found', 404);
-    const users = await prisma.user.findMany({
-      where: {
-        OR: [
-          {
-            isActive: true,
-            role: { portal: 'admin', code: { not: SUPER_ROLE }, permissions: { some: { permission: 'finance.pos' } } },
-          },
-          { posShopId: shopId },
-        ],
-      },
-      select: {
-        userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true, email: true, isActive: true, posShopId: true,
-        role: { select: { nameEn: true, nameLo: true } },
-        posShop: { select: { shopNameEn: true, shopNameLo: true } },
-      },
-      orderBy: { fullNameEn: 'asc' },
-    });
-    return users.map(({ posShopId, posShop, ...u }) => ({
-      ...u,
-      assigned: posShopId === shopId,
-      // Bound to another shop: saving here moves them.
-      otherShop: posShopId && posShopId !== shopId ? posShop : null,
-    }));
-  }
-
-  /** Roles a seller account can have: admin-portal roles with finance.pos, never the admin role. */
-  async sellerRoles() {
-    return prisma.role.findMany({
-      where: { portal: 'admin', code: { not: SUPER_ROLE }, permissions: { some: { permission: 'finance.pos' } } },
-      select: { roleId: true, nameEn: true, nameLo: true, _count: { select: { permissions: true } } },
-      orderBy: { nameEn: 'asc' },
-    });
-  }
-
-  /** Creates a seller's login account already bound to the shop. */
-  async createSeller(shopId: number, data: { fullNameLo: string; fullNameEn: string; phoneNumber?: string | null; email?: string; roleId: number; passwordHash: string }) {
-    const shop = await prisma.shop.findUnique({ where: { shopId }, select: { shopId: true } });
-    if (!shop) throw fail('Shop not found', 404);
-    const roles = await this.sellerRoles();
-    if (!roles.some((r) => r.roleId === data.roleId)) throw fail('The role must have the point-of-sale permission (and not be the admin role)', 400);
-    try {
-      return await prisma.user.create({
-        data: { ...data, phoneNumber: data.phoneNumber ?? null, posShopId: shopId },
-        select: { userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true, email: true },
-      });
-    } catch (err) {
-      if ((err as { code?: string }).code === 'P2002') throw fail('This phone number or email is already used by another account', 409);
-      throw err;
-    }
-  }
-
-  /** Makes exactly these users the shop's sellers (each user sells for one shop). */
-  async setSellers(shopId: number, userIds: number[]) {
-    const candidates = await this.sellerCandidates(shopId);
-    const allowed = new Set(candidates.filter((c) => c.isActive || c.assigned).map((c) => c.userId));
-    const bad = userIds.filter((id) => !allowed.has(id));
-    if (bad.length) throw fail('Only active users whose role can use the point of sale can be sellers', 400);
-    await prisma.$transaction([
-      prisma.user.updateMany({ where: { posShopId: shopId, userId: { notIn: userIds } }, data: { posShopId: null } }),
-      prisma.user.updateMany({ where: { userId: { in: userIds } }, data: { posShopId: shopId } }),
-    ]);
-    return this.sellerCandidates(shopId);
   }
 
   /** A purchase the cashier may still undo: their own, recent, not refunded (and their shop, if bound). */

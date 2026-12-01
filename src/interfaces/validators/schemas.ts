@@ -94,9 +94,6 @@ export const walletProcessSchema = z.object({
   shopId: z.coerce.number().int().positive(),
 });
 
-export const shopSellersSchema = z.object({
-  userIds: z.array(z.coerce.number().int().positive()).max(50),
-});
 
 export const walletTopUpSchema = z.object({
   amount: z.coerce.number().positive("Amount must be greater than 0"),
@@ -229,17 +226,6 @@ export const userCreateSchema = z
   .refine(hasLoginIdentifier, loginIdentifierError);
 export const userUpdateSchema = z.object(userBase).partial();
 
-// A new login account for a shop's seller, bound to the shop at once.
-export const shopSellerCreateSchema = z
-  .object({
-    fullNameLo: z.string().trim().min(1).max(150),
-    fullNameEn: z.string().trim().min(1).max(150),
-    phoneNumber: laoPhone,
-    email: z.email().max(150).optional(),
-    roleId: z.coerce.number().int().positive(),
-    password: z.string().min(6).max(100),
-  })
-  .refine(hasLoginIdentifier, loginIdentifierError);
 
 // ─── Own password ───────────────────────────────────────
 export const changePasswordSchema = z.object({
@@ -487,9 +473,24 @@ const shopBase = {
   rentalAmount: z.coerce.number().nonnegative().optional(),
   rentalNotes: z.string().optional(),
   isActive: z.boolean().optional(),
+  // The tenant who sells at this shop (a shopkeeper account): none, an existing one, or a new one.
+  seller: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('none') }),
+    z.object({ mode: z.literal('existing'), userId: z.coerce.number().int().positive() }),
+    z.object({
+      mode: z.literal('new'),
+      fullNameLo: z.string().trim().min(1).max(150),
+      fullNameEn: z.string().trim().min(1).max(150),
+      phoneNumber: requiredLaoPhone,
+      password: z.string().min(6).max(100),
+    }),
+  ]).optional(),
 };
 export const shopCreateSchema = z.object(shopBase);
 export const shopUpdateSchema = z.object(shopBase).partial();
+export const shopSellerOptionsQuerySchema = z.object({
+  shopId: z.coerce.number().int().positive().optional(),
+});
 
 export const shopRentalPaymentCreateSchema = z.object({
   academicYear: z.string().min(1).max(20),

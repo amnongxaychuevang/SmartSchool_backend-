@@ -36,3 +36,5 @@ export const isPermission = (value: string): value is Permission => (ALL_PERMISS
 
 /** The role that always holds every permission (so the school can never lock itself out). */
 export const SUPER_ROLE = 'admin';
+// Built-in role of a shop's seller (migration 20261201040000): point of sale only.
+export const SHOP_SELLER_ROLE = 'shopkeeper';

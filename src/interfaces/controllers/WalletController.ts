@@ -7,7 +7,6 @@ import settingsRepository from '../../infrastructure/repositories/SettingsReposi
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import posRepository from '../../infrastructure/repositories/PosRepository';
 import dispatcher from '../../infrastructure/notifications/NotificationDispatcher';
-import bcrypt from 'bcryptjs';
 import { startOfSchoolDay } from '../../domain/schoolTime';
 
 import { Request, Response, NextFunction } from 'express';
@@ -71,48 +70,6 @@ class WalletController {
       ).catch((err) => console.error('Failed to notify parents of POS undo:', err));
 
       res.status(201).json({ success: true, data: { transaction: refund, balanceAfter } });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // GET /shops/:id/sellers — who can be, and who is, this shop's seller.
-  async listSellers(req: Request | any, res: Response, next: NextFunction) {
-    try {
-      const [sellers, roles] = await Promise.all([posRepository.sellerCandidates(Number(req.params.id)), posRepository.sellerRoles()]);
-      res.json({ success: true, data: { sellers, roles: roles.map(({ _count, ...r }) => ({ ...r, permissionCount: _count.permissions })) } });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // POST /shops/:id/sellers/new — open a login account for a seller, bound to this shop.
-  async createSeller(req: Request | any, res: Response, next: NextFunction) {
-    try {
-      const shopId = Number(req.params.id);
-      const { password, ...data } = req.body;
-      const user = await posRepository.createSeller(shopId, { ...data, passwordHash: await bcrypt.hash(password, 10) });
-      auditLogRepository.log({
-        userId: req.user.userId, action: 'create', entityType: 'user', entityId: user.userId,
-        detail: { shopSeller: shopId, roleId: data.roleId }, ipAddress: req.ip,
-      });
-      res.status(201).json({ success: true, data: { user, sellers: await posRepository.sellerCandidates(shopId) } });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // PUT /shops/:id/sellers { userIds } — bind exactly these users to the shop.
-  async setSellers(req: Request | any, res: Response, next: NextFunction) {
-    try {
-      const shopId = Number(req.params.id);
-      const userIds: number[] = [...new Set<number>(req.body.userIds.map(Number))];
-      const sellers = await posRepository.setSellers(shopId, userIds);
-      auditLogRepository.log({
-        userId: req.user.userId, action: 'update', entityType: 'shop', entityId: shopId,
-        detail: { sellers: userIds }, ipAddress: req.ip,
-      });
-      res.json({ success: true, data: { sellers } });
     } catch (error) {
       next(error);
     }

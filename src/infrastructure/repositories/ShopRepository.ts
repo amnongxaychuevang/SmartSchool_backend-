@@ -1,4 +1,19 @@
 import prisma from '../database/PrismaClient';
+import { SHOP_SELLER_ROLE } from '../../domain/permissions';
+
+const fail = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
+
+/** The shop's seller(s): shopkeeper accounts bound to it (users.pos_shop_id). */
+const sellerSelect = {
+  where: { isActive: true },
+  select: { userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true },
+  orderBy: { userId: 'asc' as const },
+};
+
+export type ShopSellerInput =
+  | { mode: 'none' }
+  | { mode: 'existing'; userId: number }
+  | { mode: 'new'; fullNameLo: string; fullNameEn: string; phoneNumber: string; passwordHash: string };
 import { documentNo } from '../../domain/fees';
 
 class ShopRepository {
@@ -22,6 +37,7 @@ class ShopRepository {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
+          sellers: sellerSelect,
           rentalPayments: {
             select: {
               rentalPaymentId: true,
@@ -55,6 +71,7 @@ class ShopRepository {
     const shop = await prisma.shop.findUnique({
       where: { shopId: parseInt(String(shopId), 10) },
       include: {
+        sellers: sellerSelect,
         rentalPayments: {
           orderBy: { dueDate: 'desc' },
         },
@@ -72,6 +89,79 @@ class ShopRepository {
         paidAmount: Number(p.paidAmount),
       })),
     };
+  }
+
+  /**
+   * Shopkeeper accounts that can be picked as a shop's seller: active, and not
+   * already selling for another shop (one shop each).
+   */
+  async sellerOptions(shopId?: number) {
+    return prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { code: SHOP_SELLER_ROLE },
+        OR: [{ posShopId: null }, ...(shopId ? [{ posShopId: shopId }] : [])],
+      },
+      select: { userId: true, fullNameEn: true, fullNameLo: true, phoneNumber: true, posShopId: true },
+      orderBy: { fullNameEn: 'asc' },
+    });
+  }
+
+  /**
+   * Creates or updates a shop and, when given, its seller in one transaction. The
+   * tenant name and phone are copied from the seller's account, so they always match.
+   */
+  async saveWithSeller(shopId: number | null, data: any, seller?: ShopSellerInput) {
+    const shopData = { ...data, rentalAmount: data.rentalAmount !== undefined && data.rentalAmount !== null ? data.rentalAmount : undefined };
+    return prisma.$transaction(async (tx) => {
+      if (shopId) {
+        const exists = await tx.shop.findUnique({ where: { shopId }, select: { shopId: true } });
+        if (!exists) throw fail('Shop not found', 404);
+      }
+      const shop = shopId
+        ? await tx.shop.update({ where: { shopId }, data: shopData })
+        : await tx.shop.create({ data: shopData });
+      if (!seller) return shop;
+
+      // One seller per shop: whoever sold here before is released.
+      const release = (keep?: number) => tx.user.updateMany({
+        where: { posShopId: shop.shopId, ...(keep ? { userId: { not: keep } } : {}) },
+        data: { posShopId: null },
+      });
+
+      let vendor: { vendorName: string | null; vendorPhone: string | null };
+      if (seller.mode === 'none') {
+        await release();
+        vendor = { vendorName: null, vendorPhone: null };
+      } else if (seller.mode === 'existing') {
+        const user = await tx.user.findFirst({
+          where: { userId: seller.userId, isActive: true, role: { code: SHOP_SELLER_ROLE } },
+          select: { userId: true, fullNameLo: true, fullNameEn: true, phoneNumber: true, posShopId: true },
+        });
+        if (!user) throw fail('Choose an active shopkeeper account', 400);
+        if (user.posShopId && user.posShopId !== shop.shopId) throw fail('This shopkeeper already sells for another shop', 409);
+        await release(user.userId);
+        await tx.user.update({ where: { userId: user.userId }, data: { posShopId: shop.shopId } });
+        vendor = { vendorName: user.fullNameLo || user.fullNameEn, vendorPhone: user.phoneNumber };
+      } else {
+        const role = await tx.role.findUnique({ where: { code: SHOP_SELLER_ROLE }, select: { roleId: true } });
+        if (!role) throw fail('The shopkeeper role is missing; run the database migrations', 500);
+        await release();
+        try {
+          await tx.user.create({
+            data: {
+              fullNameLo: seller.fullNameLo, fullNameEn: seller.fullNameEn, phoneNumber: seller.phoneNumber,
+              passwordHash: seller.passwordHash, roleId: role.roleId, posShopId: shop.shopId,
+            },
+          });
+        } catch (err) {
+          if ((err as { code?: string }).code === 'P2002') throw fail('This phone number is already used by another account', 409);
+          throw err;
+        }
+        vendor = { vendorName: seller.fullNameLo, vendorPhone: seller.phoneNumber };
+      }
+      return tx.shop.update({ where: { shopId: shop.shopId }, data: vendor });
+    });
   }
 
   async create(data: any) {

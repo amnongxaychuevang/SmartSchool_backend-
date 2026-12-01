@@ -9,7 +9,9 @@ async function main() {
   const roles = [
     { code: 'admin', nameEn: 'Admin', nameLo: 'ແອັດມິນ', portal: 'admin' as const, isSystem: true },
     { code: 'teacher', nameEn: 'Teacher', nameLo: 'ອາຈານ', portal: 'teacher' as const, isSystem: true },
-    { code: 'parent', nameEn: 'Parent', nameLo: 'ຜູ້ປົກຄອງ', portal: 'parent' as const, isSystem: true }
+    { code: 'parent', nameEn: 'Parent', nameLo: 'ຜູ້ປົກຄອງ', portal: 'parent' as const, isSystem: true },
+    // A shop's seller: point of sale only (see migration 20261201040000_shopkeeper_role).
+    { code: 'shopkeeper', nameEn: 'Shopkeeper', nameLo: 'ຄົນຂາຍຮ້ານ', portal: 'admin' as const, isSystem: true }
   ];
 
   let adminRole = null;
@@ -20,6 +22,15 @@ async function main() {
       create: role
     });
     if (role.code === 'admin') adminRole = r;
+  }
+  // The shopkeeper role sells only (its permissions are locked as a built-in role).
+  const shopkeeper = await prisma.role.findUnique({ where: { code: 'shopkeeper' } });
+  if (shopkeeper) {
+    await prisma.rolePermission.upsert({
+      where: { roleId_permission: { roleId: shopkeeper.roleId, permission: 'finance.pos' } },
+      update: {},
+      create: { roleId: shopkeeper.roleId, permission: 'finance.pos' },
+    });
   }
   console.log('Role options seeded ✓');
 

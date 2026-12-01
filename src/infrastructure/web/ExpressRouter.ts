@@ -63,7 +63,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, shopSellersSchema, shopSellerCreateSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -73,7 +73,7 @@ import {
   subjectCreateSchema, subjectUpdateSchema,
   gradeCreateSchema, gradeUpdateSchema,
   cardCreateSchema, cardUpdateSchema,
-  shopCreateSchema, shopUpdateSchema, shopRentalPaymentCreateSchema, recordShopRentalPaymentSchema,
+  shopCreateSchema, shopUpdateSchema, shopSellerOptionsQuerySchema, shopRentalPaymentCreateSchema, recordShopRentalPaymentSchema,
   notificationCreateSchema,
   spendingLimitUpsertSchema,
   leaveRequestCreateSchema, leaveRequestStatusUpdateSchema,
@@ -391,11 +391,9 @@ router.delete('/shops/rentals/:rentalId/slip', AuthMiddleware.verifyToken, AuthM
 router.delete('/shops/rentals/:rentalId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), shopController.deleteRental);
 
 router.get('/shops', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.list);
+// Shopkeeper accounts for the shop form's seller picker.
+router.get('/shops/seller-options', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopSellerOptionsQuerySchema, 'query'), shopController.sellerOptions);
 router.get('/shops/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.get);
-router.get('/shops/:id/sellers', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), walletController.listSellers);
-// Opening an account needs users.manage as well as the shop permission.
-router.post('/shops/:id/sellers/new', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), AuthMiddleware.authorize('users.manage'), validate(shopSellerCreateSchema), walletController.createSeller);
-router.put('/shops/:id/sellers', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopSellersSchema), walletController.setSellers);
 router.get('/shops/:id/rentals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.listRentals);
 router.post('/shops/:id/rentals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopRentalPaymentCreateSchema), shopController.createRental);
 router.post('/shops', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopCreateSchema), shopController.create);

@@ -1,6 +1,30 @@
 import shopRepository from '../../infrastructure/repositories/ShopRepository';
 import { saveSlip, removePhoto } from '../../infrastructure/storage/PhotoStorage';
 
+import bcrypt from 'bcryptjs';
+import roleRepository from '../../infrastructure/repositories/RoleRepository';
+import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
+import type { ShopSellerInput } from '../../infrastructure/repositories/ShopRepository';
+
+const forbidden = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
+
+/** The seller part of a shop save; opening a new account also needs users.manage. */
+async function sellerInput(req, seller): Promise<ShopSellerInput | undefined> {
+  if (!seller) return undefined;
+  if (seller.mode !== 'new') return seller;
+  const access = await roleRepository.accessFor(req.user.role);
+  if (!access?.permissions.includes('users.manage')) throw forbidden('Opening a seller account needs the user management permission');
+  const { password, mode, ...rest } = seller;
+  return { mode, ...rest, passwordHash: await bcrypt.hash(password, 10) };
+}
+
+/** Who sells at the shop changed: worth a trace (passwords never logged). */
+function auditShop(req, action: 'create' | 'update', shopId: number, seller) {
+  if (!seller) return;
+  const { password, ...safe } = seller;
+  auditLogRepository.log({ userId: req.user.userId, action, entityType: 'shop', entityId: shopId, detail: { seller: safe }, ipAddress: req.ip });
+}
+
 class ShopController {
   async list(req, res, next) {
     try {
@@ -26,6 +50,16 @@ class ShopController {
     }
   }
 
+  // GET /shops/seller-options?shopId= — shopkeeper accounts that can sell for this shop.
+  async sellerOptions(req, res, next) {
+    try {
+      const shopId = req.query.shopId ? Number(req.query.shopId) : undefined;
+      res.json({ success: true, data: { sellers: await shopRepository.sellerOptions(shopId) } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async create(req, res, next) {
     try {
       const {
@@ -41,9 +75,10 @@ class ShopController {
         rentalAmount,
         rentalNotes,
         isActive,
+        seller,
       } = req.body;
 
-      const shop = await shopRepository.create({
+      const shop = await shopRepository.saveWithSeller(null, {
         shopNameEn,
         shopNameLo,
         ...(locationEn ? { locationEn } : {}),
@@ -56,9 +91,10 @@ class ShopController {
         ...(rentalAmount !== undefined ? { rentalAmount } : {}),
         ...(rentalNotes ? { rentalNotes } : {}),
         ...(isActive !== undefined ? { isActive } : {}),
-      });
+      }, await sellerInput(req, seller));
+      auditShop(req, 'create', shop.shopId, seller);
 
-      res.status(201).json({ success: true, data: { shop } });
+      res.status(201).json({ success: true, data: { shop: await shopRepository.findById(shop.shopId) } });
     } catch (error) {
       next(error);
     }
@@ -80,6 +116,7 @@ class ShopController {
         rentalAmount,
         rentalNotes,
         isActive,
+        seller,
       } = req.body;
 
       const data: any = {};
@@ -96,8 +133,9 @@ class ShopController {
       if (rentalNotes !== undefined) data.rentalNotes = rentalNotes;
       if (isActive !== undefined) data.isActive = isActive;
 
-      const shop = await shopRepository.update(id, data);
-      res.json({ success: true, data: { shop } });
+      const shop = await shopRepository.saveWithSeller(Number(id), data, await sellerInput(req, seller));
+      auditShop(req, 'update', shop.shopId, seller);
+      res.json({ success: true, data: { shop: await shopRepository.findById(shop.shopId) } });
     } catch (error) {
       next(error);
     }
