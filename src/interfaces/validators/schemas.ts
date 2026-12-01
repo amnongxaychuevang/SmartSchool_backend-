@@ -473,17 +473,10 @@ const shopBase = {
   rentalAmount: z.coerce.number().nonnegative().optional(),
   rentalNotes: z.string().optional(),
   isActive: z.boolean().optional(),
-  // The tenant who sells at this shop (a shopkeeper account): none, an existing one, or a new one.
+  // The tenant who sells at this shop: none, or a shopkeeper account made on the Users page.
   seller: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('none') }),
     z.object({ mode: z.literal('existing'), userId: z.coerce.number().int().positive() }),
-    z.object({
-      mode: z.literal('new'),
-      fullNameLo: z.string().trim().min(1).max(150),
-      fullNameEn: z.string().trim().min(1).max(150),
-      phoneNumber: requiredLaoPhone,
-      password: z.string().min(6).max(100),
-    }),
   ]).optional(),
 };
 export const shopCreateSchema = z.object(shopBase);

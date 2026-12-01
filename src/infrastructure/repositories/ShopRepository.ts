@@ -10,10 +10,7 @@ const sellerSelect = {
   orderBy: { userId: 'asc' as const },
 };
 
-export type ShopSellerInput =
-  | { mode: 'none' }
-  | { mode: 'existing'; userId: number }
-  | { mode: 'new'; fullNameLo: string; fullNameEn: string; phoneNumber: string; passwordHash: string };
+export type ShopSellerInput = { mode: 'none' } | { mode: 'existing'; userId: number };
 import { documentNo } from '../../domain/fees';
 
 class ShopRepository {
@@ -133,7 +130,7 @@ class ShopRepository {
       if (seller.mode === 'none') {
         await release();
         vendor = { vendorName: null, vendorPhone: null };
-      } else if (seller.mode === 'existing') {
+      } else {
         const user = await tx.user.findFirst({
           where: { userId: seller.userId, isActive: true, role: { code: SHOP_SELLER_ROLE } },
           select: { userId: true, fullNameLo: true, fullNameEn: true, phoneNumber: true, posShopId: true },
@@ -143,22 +140,6 @@ class ShopRepository {
         await release(user.userId);
         await tx.user.update({ where: { userId: user.userId }, data: { posShopId: shop.shopId } });
         vendor = { vendorName: user.fullNameLo || user.fullNameEn, vendorPhone: user.phoneNumber };
-      } else {
-        const role = await tx.role.findUnique({ where: { code: SHOP_SELLER_ROLE }, select: { roleId: true } });
-        if (!role) throw fail('The shopkeeper role is missing; run the database migrations', 500);
-        await release();
-        try {
-          await tx.user.create({
-            data: {
-              fullNameLo: seller.fullNameLo, fullNameEn: seller.fullNameEn, phoneNumber: seller.phoneNumber,
-              passwordHash: seller.passwordHash, roleId: role.roleId, posShopId: shop.shopId,
-            },
-          });
-        } catch (err) {
-          if ((err as { code?: string }).code === 'P2002') throw fail('This phone number is already used by another account', 409);
-          throw err;
-        }
-        vendor = { vendorName: seller.fullNameLo, vendorPhone: seller.phoneNumber };
       }
       return tx.shop.update({ where: { shopId: shop.shopId }, data: vendor });
     });

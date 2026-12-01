@@ -1,28 +1,18 @@
 import shopRepository from '../../infrastructure/repositories/ShopRepository';
 import { saveSlip, removePhoto } from '../../infrastructure/storage/PhotoStorage';
 
-import bcrypt from 'bcryptjs';
-import roleRepository from '../../infrastructure/repositories/RoleRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import type { ShopSellerInput } from '../../infrastructure/repositories/ShopRepository';
 
-const forbidden = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
-
-/** The seller part of a shop save; opening a new account also needs users.manage. */
-async function sellerInput(req, seller): Promise<ShopSellerInput | undefined> {
-  if (!seller) return undefined;
-  if (seller.mode !== 'new') return seller;
-  const access = await roleRepository.accessFor(req.user.role);
-  if (!access?.permissions.includes('users.manage')) throw forbidden('Opening a seller account needs the user management permission');
-  const { password, mode, ...rest } = seller;
-  return { mode, ...rest, passwordHash: await bcrypt.hash(password, 10) };
+/** The seller part of a shop save (accounts themselves are made on the Users page). */
+async function sellerInput(_req, seller): Promise<ShopSellerInput | undefined> {
+  return seller ?? undefined;
 }
 
-/** Who sells at the shop changed: worth a trace (passwords never logged). */
+/** Who sells at the shop changed: worth a trace. */
 function auditShop(req, action: 'create' | 'update', shopId: number, seller) {
   if (!seller) return;
-  const { password, ...safe } = seller;
-  auditLogRepository.log({ userId: req.user.userId, action, entityType: 'shop', entityId: shopId, detail: { seller: safe }, ipAddress: req.ip });
+  auditLogRepository.log({ userId: req.user.userId, action, entityType: 'shop', entityId: shopId, detail: { seller }, ipAddress: req.ip });
 }
 
 class ShopController {
