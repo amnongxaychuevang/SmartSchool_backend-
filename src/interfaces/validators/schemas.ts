@@ -33,6 +33,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 export const attendanceReportQuerySchema = z.object({
   range: z.enum(["today", "7d", "30d"]).optional(),
 });
+export const publicHolidayImportSchema = z.object({
+  year: z.coerce.number().int().min(2020).max(2100),
+});
 export const punctualityReportQuerySchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Expected YYYY-MM"),
   classId: z.coerce.number().int().positive().optional(),
@@ -633,6 +636,13 @@ export const settingsSaveSchema = z
         cutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
         schoolDays: z.array(z.number().int().min(0).max(6)).max(7),
         notifyParents: z.boolean(),
+      })
+      .optional(),
+    // Tell everyone the school day before a day off (HolidayReminderJob).
+    holidayReminder: z
+      .object({
+        enabled: z.boolean(),
+        sendTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
       })
       .optional(),
     // Gate scans: repeat-scan window and minimum stay after a check-in (see domain/attendanceScan).

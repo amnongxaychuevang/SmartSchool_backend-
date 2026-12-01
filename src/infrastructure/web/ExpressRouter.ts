@@ -61,7 +61,7 @@ import { saveSlip, savePaymentQr } from '../../infrastructure/storage/PhotoStora
 import {
   loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema,
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
-  promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema,
+  promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
   walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
@@ -286,6 +286,7 @@ router.get('/receipts/topup/:transactionId', AuthMiddleware.verifyToken, AuthMid
 // ─── School calendar ────────────────────────────────────
 router.get('/calendar', AuthMiddleware.verifyToken, validate(calendarQuerySchema, 'query'), schoolEventController.list);
 router.post('/calendar', AuthMiddleware.verifyToken, AuthMiddleware.authorize('academics.manage'), validate(schoolEventSchema), schoolEventController.create);
+router.post('/calendar/public-holidays', AuthMiddleware.verifyToken, AuthMiddleware.authorize('academics.manage'), validate(publicHolidayImportSchema), schoolEventController.importPublicHolidays);
 router.put('/calendar/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('academics.manage'), validate(schoolEventSchema), schoolEventController.update);
 router.delete('/calendar/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('academics.manage'), schoolEventController.delete);
 

@@ -14,6 +14,7 @@ import { UPLOAD_ROOT, UPLOAD_URL_PREFIX } from './infrastructure/storage/PhotoSt
 import { startAutoAbsenceJob } from './infrastructure/jobs/AutoAbsenceJob';
 import { startFeeReminderJob } from './infrastructure/jobs/FeeReminderJob';
 import { startDatabaseBackupJob } from './infrastructure/jobs/DatabaseBackupJob';
+import { startHolidayReminderJob } from './infrastructure/jobs/HolidayReminderJob';
 
 // Every token is signed with JWT_SECRET: a missing, short or sample value lets anyone
 // forge an admin token. Refuse to start in production rather than run like that.
@@ -108,3 +109,4 @@ server.listen(PORT, () => {
 startAutoAbsenceJob();
 startFeeReminderJob();
 startDatabaseBackupJob();
+startHolidayReminderJob();

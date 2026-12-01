@@ -1,4 +1,5 @@
 import schoolEventRepository from '../../infrastructure/repositories/SchoolEventRepository';
+import { LAO_PUBLIC_HOLIDAYS } from '../../domain/holidays';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 
 const audit = (req, action: string, entityId: number, detail?: unknown) =>
@@ -28,6 +29,19 @@ const SchoolEventController = {
     await schoolEventRepository.delete(Number(req.params.id));
     audit(req, 'delete', Number(req.params.id));
     res.json({ success: true });
+  },
+
+  // POST /calendar/public-holidays { year } — add that year's Lao public holidays to the calendar.
+  async importPublicHolidays(req, res) {
+    const year = Number(req.body.year);
+    const list = LAO_PUBLIC_HOLIDAYS[year];
+    if (!list) throw Object.assign(new Error(`No public holiday list for ${year}`), { statusCode: 404 });
+    const result = await schoolEventRepository.importPublicHolidays(list, req.user.userId);
+    auditLogRepository.log({
+      userId: req.user.userId, action: 'create', entityType: 'school_event',
+      detail: { importPublicHolidays: year, added: result.added.length, skipped: result.skipped }, ipAddress: req.ip,
+    });
+    res.json({ success: true, data: result });
   },
 };
 

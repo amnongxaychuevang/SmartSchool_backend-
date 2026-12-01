@@ -12,7 +12,7 @@ class PunctualityRepository {
   /** Today's rules for one student: their class's dismissal and any approved leave. */
   async rulesFor(studentId: number, when: Date): Promise<DayRules> {
     const date = schoolDateValue(when);
-    const [enrolment, leave] = await Promise.all([
+    const [enrolment, leave, closure] = await Promise.all([
       prisma.classStudent.findFirst({
         where: { studentId, leftAt: null },
         orderBy: { enrolledAt: 'desc' },
@@ -22,11 +22,16 @@ class PunctualityRepository {
         where: { studentId, status: 'approved', startDate: { lte: date }, endDate: { gte: date } },
         select: { leaveId: true },
       }),
+      prisma.schoolEvent.findFirst({
+        where: { schoolClosed: true, startDate: { lte: date }, endDate: { gte: date } },
+        select: { eventId: true },
+      }),
     ]);
     const dismissal = enrolment
       ? await prisma.classDismissal.findUnique({ where: { classId_date: { classId: enrolment.classId, date } }, select: { dismissedAt: true } })
       : null;
-    return { dismissedAt: dismissal?.dismissedAt ?? null, excused: !!leave };
+    // A school day off (public holiday...) counts like leave: nothing is late or early.
+    return { dismissedAt: dismissal?.dismissedAt ?? null, excused: !!leave || !!closure };
   }
 
   // ─── Class dismissals ────────────────────────────────────
@@ -81,7 +86,7 @@ class PunctualityRepository {
     const classOf = new Map(enrolments.map((e) => [e.studentId, e.classId]));
     const studentFilter = classId ? { studentId: { in: enrolments.map((e) => e.studentId) } } : {};
 
-    const [days, leaves, dismissals] = await Promise.all([
+    const [days, leaves, dismissals, closures] = await Promise.all([
       prisma.dailyAttendance.findMany({
         where: { date: { gte: from, lt: next }, ...studentFilter, OR: [{ firstCheckIn: { not: null } }, { lastCheckOut: { not: null } }] },
         select: { studentId: true, date: true, firstCheckIn: true, afternoonCheckIn: true, lastCheckOut: true },
@@ -91,7 +96,9 @@ class PunctualityRepository {
         select: { studentId: true, startDate: true, endDate: true },
       }),
       prisma.classDismissal.findMany({ where: { date: { gte: from, lt: next } }, select: { classId: true, date: true, dismissedAt: true } }),
+      prisma.schoolEvent.findMany({ where: { schoolClosed: true, startDate: { lt: next }, endDate: { gte: from } }, select: { startDate: true, endDate: true } }),
     ]);
+    const isClosed = (date: Date) => closures.some((c) => c.startDate <= date && c.endDate >= date);
 
     const dayKey = (d: Date) => schoolDateString(d);
     const dismissalAt = new Map<string, string>(dismissals.map((d) => [`${d.classId}|${dayKey(d.date)}`, d.dismissedAt]));
@@ -101,6 +108,7 @@ class PunctualityRepository {
     type Acc = { lateDays: number; lateMinutes: number; earlyDays: number; earlyMinutes: number; dismissedDays: number; excusedDays: number };
     const perStudent = new Map<number, Acc>();
     for (const day of days) {
+      if (isClosed(day.date)) continue; // days off are not school days
       const cls = classOf.get(day.studentId);
       const rules: DayRules = {
         dismissedAt: cls ? dismissalAt.get(`${cls}|${dayKey(day.date)}`) ?? null : null,

@@ -85,9 +85,39 @@ class SchoolEventRepository {
   }
 
   async update(eventId: number, input: SchoolEventInput) {
-    const exists = await prisma.schoolEvent.findUnique({ where: { eventId }, select: { eventId: true } });
+    const exists = await prisma.schoolEvent.findUnique({ where: { eventId }, select: { eventId: true, startDate: true, schoolClosed: true } });
     if (!exists) throw fail('Event not found', 404);
-    return prisma.schoolEvent.update({ where: { eventId }, data: toData(input) });
+    const data = toData(input);
+    // A moved or newly closed day off is announced again.
+    const reannounce = data.startDate.getTime() !== exists.startDate.getTime() || (data.schoolClosed && !exists.schoolClosed);
+    return prisma.schoolEvent.update({ where: { eventId }, data: { ...data, ...(reannounce ? { reminderSentAt: null } : {}) } });
+  }
+
+  /**
+   * Adds a year's Lao public holidays (domain/holidays.ts) to the calendar, skipping any
+   * already there (same start date and a holiday or day-off event). Returns what was added.
+   */
+  async importPublicHolidays(holidays: { start: string; end: string; titleLo: string; titleEn: string; schoolClosed: boolean; noteLo?: string; noteEn?: string }[], createdBy: number) {
+    const added: { titleLo: string; titleEn: string; start: string }[] = [];
+    let skipped = 0;
+    for (const h of holidays) {
+      const start = schoolDateValue(h.start);
+      const existing = await prisma.schoolEvent.findFirst({
+        where: { startDate: start, OR: [{ type: 'holiday' }, { schoolClosed: true }] },
+        select: { eventId: true },
+      });
+      if (existing) { skipped += 1; continue; }
+      await prisma.schoolEvent.create({
+        data: {
+          titleLo: h.titleLo, titleEn: h.titleEn,
+          descriptionLo: h.noteLo ?? null, descriptionEn: h.noteEn ?? null,
+          type: 'holiday', startDate: start, endDate: schoolDateValue(h.end),
+          schoolClosed: h.schoolClosed, createdBy,
+        },
+      });
+      added.push({ titleLo: h.titleLo, titleEn: h.titleEn, start: h.start });
+    }
+    return { added, skipped };
   }
 
   async delete(eventId: number) {

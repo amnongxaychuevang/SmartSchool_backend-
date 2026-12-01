@@ -978,18 +978,20 @@ enum SchoolEventType {
 // School calendar: holidays, exams, activities. An event with schoolClosed set is
 // a day off — attendance does not mark anyone absent on it.
 model SchoolEvent {
-  eventId       Int             @id @default(autoincrement()) @map("event_id")
-  titleEn       String          @map("title_en") @db.VarChar(150)
-  titleLo       String          @map("title_lo") @db.VarChar(150)
-  descriptionEn String?         @map("description_en") @db.Text
-  descriptionLo String?         @map("description_lo") @db.Text
-  type          SchoolEventType
-  startDate     DateTime        @map("start_date") @db.Date
-  endDate       DateTime        @map("end_date") @db.Date
-  schoolClosed  Boolean         @default(false) @map("school_closed")
-  createdBy     Int?            @map("created_by")
-  createdAt     DateTime        @default(now()) @map("created_at")
-  updatedAt     DateTime        @updatedAt @map("updated_at")
+  eventId        Int             @id @default(autoincrement()) @map("event_id")
+  titleEn        String          @map("title_en") @db.VarChar(150)
+  titleLo        String          @map("title_lo") @db.VarChar(150)
+  descriptionEn  String?         @map("description_en") @db.Text
+  descriptionLo  String?         @map("description_lo") @db.Text
+  type           SchoolEventType
+  startDate      DateTime        @map("start_date") @db.Date
+  endDate        DateTime        @map("end_date") @db.Date
+  schoolClosed   Boolean         @default(false) @map("school_closed")
+  // When everyone was told about this day off (HolidayReminderJob); cleared if the start date moves.
+  reminderSentAt DateTime?       @map("reminder_sent_at")
+  createdBy      Int?            @map("created_by")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
   creator User? @relation("SchoolEventCreator", fields: [createdBy], references: [userId], onDelete: SetNull)
 

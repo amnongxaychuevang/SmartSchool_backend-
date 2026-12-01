@@ -135,6 +135,11 @@ class SocketManager {
     this.io.to(list.map(permissionRoom)).emit(event, payload);
   }
 
+  /** Sends to every connected user (all sockets are signed in): school-wide notices only. */
+  toAll(event: string, payload: any) {
+    this.io.emit(event, payload);
+  }
+
   /** Sends to one room (bus:<routeId>, chat:<id>, ...). */
   toRoom(room: string, event: string, payload: any) {
     this.io.to(room).emit(event, payload);
