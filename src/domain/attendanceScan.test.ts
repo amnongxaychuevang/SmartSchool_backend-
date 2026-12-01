@@ -48,12 +48,13 @@ describe('scanRepeatReason', () => {
 });
 
 describe('punctuality (08:00-17:00, lunch 12:00-13:00)', () => {
-  const day = ATTENDANCE_SCAN_DEFAULTS;
+  // This suite covers a school WITH a lunch exit (the default has none).
+  const day = { ...ATTENDANCE_SCAN_DEFAULTS, lunchBreak: true };
   // Vientiane is UTC+7: 08:00 local = 01:00Z.
   const local = (hhmm: string) => new Date(`2026-12-01T${String(Number(hhmm.slice(0, 2)) - 7).padStart(2, '0')}:${hhmm.slice(3)}:00Z`);
 
-  it('uses a Lao school day by default', () => {
-    expect(readAttendanceScanSettings(undefined)).toMatchObject({ schoolStart: '08:00', schoolEnd: '17:00', lunchBreak: true, lunchStart: '12:00', lunchEnd: '13:00' });
+  it('uses 08:00-17:00 with no lunch exit by default (scan in, scan out)', () => {
+    expect(readAttendanceScanSettings(undefined)).toMatchObject({ schoolStart: '08:00', schoolEnd: '17:00', lunchBreak: false });
   });
 
   it('counts morning lateness, without the lunch break', () => {

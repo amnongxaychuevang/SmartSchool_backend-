@@ -7,7 +7,8 @@ vi.mock('../../../infrastructure/notifications/NotificationDispatcher', () => ({
 import dispatcher from '../../../infrastructure/notifications/NotificationDispatcher';
 import ScanCard from './ScanCard';
 
-// School day by default: 08:00-17:00, lunch 12:00-13:00 (Vientiane = UTC+7).
+// School day 08:00-17:00; most tests use a school with a lunch exit 12:00-13:00 (Vientiane = UTC+7).
+const LUNCH = { lunchBreak: true };
 const NOW = new Date('2026-12-01T01:10:00Z'); // 08:10 Vientiane
 const card = {
   cardId: 9,
@@ -16,7 +17,7 @@ const card = {
   student: { fullNameEn: 'Noy', fullNameLo: 'ນ້ອຍ', studentCode: 'S005', photoUrl: null, classStudents: [] },
 };
 
-function setup(lastLog: { logType: string; logTime: Date } | null, stored: unknown = null, rules: object = {}) {
+function setup(lastLog: { logType: string; logTime: Date } | null, stored: unknown = LUNCH, rules: object = {}) {
   const attendanceRepository = {
     withStudentLock: vi.fn(async (_id: number, fn: (tx: unknown) => unknown) => fn('tx')),
     getLastLogToday: vi.fn().mockResolvedValue(lastLog),
@@ -135,7 +136,7 @@ describe('ScanCard', () => {
 
   it('does not count leaving after the class was dismissed early', async () => {
     vi.setSystemTime(new Date('2026-12-01T07:10:00Z')); // 14:10
-    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') }, null, { dismissedAt: '14:00' });
+    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') }, LUNCH, { dismissedAt: '14:00' });
     const result = await useCase.execute('UID-5', 'Main Gate');
 
     expect(result).toMatchObject({ logType: 'check_out', earlyLeaveMinutes: 0, dismissedAt: '14:00' });
@@ -194,5 +195,27 @@ describe('ScanCard.executeManual (on behalf, no card)', () => {
     const { useCase, attendanceRepository } = setup(null);
     await useCase.execute('UID-5', 'Main Gate');
     expect(attendanceRepository.create.mock.calls[0][0].isManualEntry).toBeUndefined();
+  });
+});
+
+describe('ScanCard with the default day (scan in at 08:00, out at 17:00, no lunch exit)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('counts a midday check-out as leaving early, not as lunch', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T05:05:00Z')); // 12:05
+    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') }, null);
+    const result = await useCase.execute('UID-5', 'Main Gate');
+    expect(result.lunchOut).toBe(false);
+    expect(result.earlyLeaveMinutes).toBe(295); // 12:05 -> 17:00
+  });
+
+  it('has no early minutes for the 17:00 check-out', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T10:00:00Z')); // 17:00
+    const { useCase } = setup({ logType: 'check_in', logTime: new Date('2026-12-01T01:00:00Z') }, null);
+    const result = await useCase.execute('UID-5', 'Main Gate');
+    expect(result.logType).toBe('check_out');
+    expect(result.earlyLeaveMinutes ?? 0).toBe(0);
   });
 });

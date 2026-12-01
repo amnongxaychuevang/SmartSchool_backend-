@@ -24,7 +24,7 @@ export const ATTENDANCE_SCAN_DEFAULTS: AttendanceScanSettings = {
   minStayMinutes: 30,
   schoolStart: '08:00',
   schoolEnd: '17:00',
-  lunchBreak: true,
+  lunchBreak: false, // students scan in at the start and out at the end only; schools with a lunch exit turn it on
   lunchStart: '12:00',
   lunchEnd: '13:00',
 };
