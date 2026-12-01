@@ -107,12 +107,6 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: 'Too many login attempts, please try again later' },
 });
-const scanLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  limit: 30, // generous for a busy gate, still bounds spam
-  standardHeaders: true,
-  legacyHeaders: false,
-});
 
 // Gate attendance scans. Counted per gate (kiosk account or device gate), not per IP:
 // every gate of a school usually shares one internet address, and a morning rush
@@ -130,6 +124,15 @@ const kioskScanLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: GATE_SCANS_PER_MINUTE,
   keyGenerator: (req: any) => `kiosk:${req.user?.userId}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: retryAfterMessage,
+});
+// Bus boarding scans, per signed-in staff account (one phone/tablet per bus).
+const busScanLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: GATE_SCANS_PER_MINUTE,
+  keyGenerator: (req: any) => `bus:${req.user?.userId}`,
   standardHeaders: true,
   legacyHeaders: false,
   message: retryAfterMessage,
@@ -499,7 +502,8 @@ router.get('/bus/students', AuthMiddleware.verifyToken, AuthMiddleware.authorize
 router.post('/bus/students', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.manage'), validate(busStudentAssignSchema), busController.assignStudent);
 router.delete('/bus/students/:studentId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.manage'), busController.removeStudent);
 
-router.post('/bus/scan', scanLimiter, validate(busScanSchema), busController.scanBusCard);
+// Records boarding/alighting and notifies parents, so only signed-in transport staff may scan.
+router.post('/bus/scan', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.manage'), busScanLimiter, validate(busScanSchema), busController.scanBusCard);
 router.get('/bus/logs', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.view'), busController.listLogs);
 router.get('/bus/manifest', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.view'), busController.getLiveManifest);
 
