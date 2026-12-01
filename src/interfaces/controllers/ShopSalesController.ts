@@ -44,6 +44,16 @@ class ShopSalesController {
     }
   }
 
+  // GET /shop-payouts?from=&to=&shopId=&status=&page=&limit= — the payout ledger (shop × day).
+  async ledger(req, res, next) {
+    try {
+      const { from, to, shopId, status, page, limit } = req.query;
+      res.json({ success: true, data: await shopSalesRepository.ledger({ from, to, shopId: shopId ? Number(shopId) : undefined, status: status ?? 'waiting', page: Number(page ?? 1), limit: Number(limit ?? 20) }) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // GET /shop-payouts/outstanding — days still to pay, per shop (last 90 days).
   async outstanding(req, res, next) {
     try {

@@ -70,6 +70,14 @@ export const shopPayoutCreateSchema = z.object({
   note: z.string().trim().max(255).nullable().optional(),
 });
 export const shopPayoutDayQuerySchema = z.object({ date: isoDate.optional() });
+export const shopPayoutLedgerQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  shopId: z.coerce.number().int().positive().optional(),
+  status: z.enum(['all', 'waiting', 'paid']).default('waiting'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 366, { message: 'Choose up to a year', path: ['to'] });
 export const shopStatementQuerySchema = z.object({
   from: isoDate,
   to: isoDate,

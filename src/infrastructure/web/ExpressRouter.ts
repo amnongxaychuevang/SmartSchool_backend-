@@ -65,7 +65,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopStatementQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopPayoutLedgerQuerySchema, shopStatementQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -342,6 +342,7 @@ router.delete('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.
 // Shop takings and the school's daily payouts to the shops.
 router.get('/pos/sales/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), shopSalesController.today);
 router.get('/pos/sales/statement', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), validate(shopStatementQuerySchema, 'query'), shopSalesController.statement);
+router.get('/shop-payouts', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), validate(shopPayoutLedgerQuerySchema, 'query'), shopSalesController.ledger);
 router.get('/shop-payouts/day', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), validate(shopPayoutDayQuerySchema, 'query'), shopSalesController.day);
 router.get('/shop-payouts/outstanding', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopSalesController.outstanding);
 router.post('/shop-payouts', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shop_payouts'), validate(shopPayoutCreateSchema), shopSalesController.create);

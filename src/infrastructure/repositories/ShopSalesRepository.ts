@@ -119,6 +119,51 @@ class ShopSalesRepository {
     return { from, to, shops: rows, owed: rows.reduce((s, r) => s + r.owed, 0) };
   }
 
+  /**
+   * The payout ledger: one row per shop and day that had sales or a payout, newest
+   * first, filtered by status (waiting = still owed; paid = a payout was recorded),
+   * with totals over the whole filtered set and one page of rows.
+   */
+  async ledger(q: { from: string; to: string; shopId?: number; status: 'all' | 'waiting' | 'paid'; page: number; limit: number }) {
+    const [sales, payouts, shops] = await Promise.all([
+      this.salesByDay(q.from, q.to, q.shopId),
+      this.payoutsBetween(q.from, q.to, q.shopId),
+      prisma.shop.findMany({
+        select: { shopId: true, shopNameLo: true, shopNameEn: true, sellers: { where: { isActive: true }, select: { fullNameLo: true, fullNameEn: true, phoneNumber: true }, take: 1 } },
+      }),
+    ]);
+    const shopInfo = new Map<number, (typeof shops)[number]>(shops.map((s) => [s.shopId, s]));
+    const keys = new Map<string, { shopId: number; date: string }>();
+    for (const d of sales) keys.set(`${d.shopId}|${d.date}`, { shopId: d.shopId, date: d.date });
+    for (const p of payouts) keys.set(`${p.shopId}|${p.date}`, { shopId: p.shopId, date: p.date });
+    const all = [...keys.values()].map(({ shopId, date }) => {
+      const day = sales.find((d) => d.shopId === shopId && d.date === date);
+      const payout = payouts.find((p) => p.shopId === shopId && p.date === date) ?? null;
+      const netAmount = day?.netAmount ?? 0;
+      const s = shopInfo.get(shopId);
+      return {
+        shopId, date,
+        shopNameLo: s?.shopNameLo ?? '', shopNameEn: s?.shopNameEn ?? '', seller: s?.sellers[0] ?? null,
+        saleCount: day?.saleCount ?? 0, refundedCount: day?.refundedCount ?? 0, netAmount, payout,
+        owed: owedFor(netAmount, payout?.amount),
+      };
+    });
+    const rows = all
+      .filter((r) => (q.status === 'waiting' ? r.owed > 0 : q.status === 'paid' ? !!r.payout : true))
+      .sort((a, b) => (a.date === b.date ? a.shopNameEn.localeCompare(b.shopNameEn) : a.date < b.date ? 1 : -1));
+    return {
+      rows: rows.slice((q.page - 1) * q.limit, q.page * q.limit),
+      total: rows.length,
+      page: q.page,
+      limit: q.limit,
+      totals: {
+        netAmount: rows.reduce((s, r) => s + r.netAmount, 0),
+        paid: rows.reduce((s, r) => s + (r.payout?.amount ?? 0), 0),
+        owed: rows.reduce((s, r) => s + Math.max(0, r.owed), 0),
+      },
+    };
+  }
+
   /** One shop's days (sales + payout) for its seller's statement. */
   async shopStatement(shopId: number, from: string, to: string) {
     const [sales, payouts] = await Promise.all([this.salesByDay(from, to, shopId), this.payoutsBetween(from, to, shopId)]);
