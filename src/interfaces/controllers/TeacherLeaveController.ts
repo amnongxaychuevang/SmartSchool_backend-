@@ -16,7 +16,7 @@ class TeacherLeaveController {
       const leave = await teacherLeaveRepository.create(req.user.userId, req.body);
       const socketManager = req.app.get('socketManager');
       if (socketManager) {
-        socketManager.broadcast('new-notification', {
+        socketManager.toPermission('teachers.leave_manage', 'new-notification', {
           titleLo: 'ຄຳຂໍລາພັກໃໝ່ຈາກຄູ',
           titleEn: 'New Teacher Leave Request',
           messageLo: 'ມີຄຳຂໍລາພັກໃໝ່ຈາກຄູ ລໍຖ້າການອະນຸມັດ',

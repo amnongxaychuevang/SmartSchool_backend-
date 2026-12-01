@@ -49,7 +49,7 @@ class AttendanceController {
 
       // A repeat scan changes nothing, so the live feed is not told about it.
       if (!result.duplicate && req.app.get('socketManager')) {
-        req.app.get('socketManager').broadcast('live-feed-update', result);
+        req.app.get('socketManager').toPermission(['attendance.manual_tap', 'attendance.manage'], 'live-feed-update', result);
       }
 
       res.json({ success: true, data: result });

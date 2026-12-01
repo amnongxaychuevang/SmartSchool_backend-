@@ -118,7 +118,7 @@ class BusController {
       });
 
       if (req.app.get('socketManager')) {
-        req.app.get('socketManager').broadcast('bus-scan-update', log);
+        req.app.get('socketManager').toPermission(['transport.view', 'transport.manage'], 'bus-scan-update', log);
       }
 
       res.status(201).json({ success: true, data: { log } });
@@ -173,8 +173,8 @@ class BusController {
 
       const socketManager = req.app.get('socketManager');
       if (socketManager) {
-        // Broadcast to fleet subscribers
-        socketManager.broadcast('bus:location-update', location);
+        // Fleet map: transport staff only (parents get their route's room below)
+        socketManager.toPermission(['transport.view', 'transport.manage'], 'bus:location-update', location);
         // Also emit to specific route room
         if (location.routeId) {
           socketManager.toRoom(`bus:${location.routeId}`, 'bus:location-update', location);

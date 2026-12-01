@@ -1,13 +1,18 @@
-import { Server } from 'socket.io';
 import prisma from '../database/PrismaClient';
 import schoolEventRepository from '../repositories/SchoolEventRepository';
 import { startOfSchoolDay, addDays } from '../../domain/schoolTime';
 
-class DashboardEvents {
-  private io: Server;
+import type { Permission } from '../../domain/permissions';
 
-  constructor(io: Server) {
-    this.io = io;
+// Admin dashboard widgets: sent only to staff allowed to see them (finance figures
+// to finance.view, the rest to dashboard.view), never to every connected socket.
+interface Sender { toPermission(permissions: Permission | Permission[], event: string, payload: unknown): void }
+
+class DashboardEvents {
+  private sockets: Sender;
+
+  constructor(sockets: Sender) {
+    this.sockets = sockets;
   }
 
   // Emit finance overview update to all connected clients
@@ -39,7 +44,7 @@ class DashboardEvents {
         _sum: { balance: true },
       });
 
-      this.io.emit('dashboard:finance-updated', {
+      this.sockets.toPermission('finance.view', 'dashboard:finance-updated', {
         incomeToday: Number(incomeResult._sum.amount) || 0,
         expensesToday: Number(expenseResult._sum.amount) || 0,
         currentBalance: Number(balanceResult._sum.balance) || 0,
@@ -93,7 +98,7 @@ class DashboardEvents {
         })
       );
 
-      this.io.emit('dashboard:top-performers-updated', { classes: classesData });
+      this.sockets.toPermission('dashboard.view', 'dashboard:top-performers-updated', { classes: classesData });
     } catch (error) {
       console.error('Error emitting top performers update:', error);
     }
@@ -131,7 +136,7 @@ class DashboardEvents {
         createdAt: a.publishDate,
       }));
 
-      this.io.emit('dashboard:announcements-updated', { announcements: mapped });
+      this.sockets.toPermission('dashboard.view', 'dashboard:announcements-updated', { announcements: mapped });
     } catch (error) {
       console.error('Error emitting announcements update:', error);
     }
@@ -141,7 +146,7 @@ class DashboardEvents {
   async emitUpcomingEventsUpdate() {
     try {
       const events = await schoolEventRepository.upcomingForDashboard(5);
-      this.io.emit('dashboard:events-updated', { events });
+      this.sockets.toPermission('dashboard.view', 'dashboard:events-updated', { events });
     } catch (error) {
       console.error('Error emitting events update:', error);
     }
