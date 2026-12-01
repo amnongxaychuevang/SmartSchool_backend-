@@ -20,7 +20,11 @@ export const logoutSchema = z.object({
 // ─── Attendance — hit by gate hardware, keep this permissive/simple ───
 export const attendanceScanSchema = z.object({
   cardUid: z.string().min(1, "Card UID is required"),
-  gateLocation: z.string().optional(),
+  gateLocation: z.string().max(50).optional(),
+});
+
+export const attendanceTodayQuerySchema = z.object({
+  gate: z.string().trim().max(50).optional(),
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");

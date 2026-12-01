@@ -30,6 +30,34 @@ class AttendanceRepository {
     });
   }
 
+  /**
+   * Today's gate logs (newest first) with per-type counts, optionally for one gate.
+   * The counts cover the whole day even when the list is cut at `limit`.
+   */
+  async listToday({ gate, limit = 200 }: { gate?: string; limit?: number } = {}) {
+    const where = {
+      logTime: { gte: startOfSchoolDay() },
+      ...(gate ? { gateLocationEn: gate } : {}),
+    };
+    const [logs, grouped] = await Promise.all([
+      prisma.attendanceLog.findMany({
+        where,
+        orderBy: { logTime: 'desc' },
+        take: limit,
+        select: {
+          logId: true,
+          logType: true,
+          logTime: true,
+          gateLocationEn: true,
+          student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
+        },
+      }),
+      prisma.attendanceLog.groupBy({ by: ['logType'], where, _count: { _all: true } }),
+    ]);
+    const count = (type: string) => grouped.find((g) => g.logType === type)?._count._all ?? 0;
+    return { logs, counts: { checkIn: count('check_in'), checkOut: count('check_out') } };
+  }
+
   async create(data, db: Db = prisma) {
     return db.attendanceLog.create({
       data: {

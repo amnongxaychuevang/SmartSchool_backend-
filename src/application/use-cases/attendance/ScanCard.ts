@@ -61,7 +61,9 @@ class ScanCard {
         success: true,
         duplicate: true,
         duplicateReason: outcome.repeat,
+        logId: outcome.log.logId,
         logType: outcome.log.logType,
+        gateLocation: outcome.log.gateLocationEn ?? null,
         studentId: card.studentId,
         cardUid,
         time: outcome.log.logTime,
@@ -95,7 +97,9 @@ class ScanCard {
 
     return {
       success: true,
+      logId: attendanceLog.logId,
       logType,
+      gateLocation: attendanceLog.gateLocationEn ?? null,
       studentId: card.studentId,
       cardUid,
       time: attendanceLog.logTime,

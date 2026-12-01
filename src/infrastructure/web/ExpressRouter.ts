@@ -59,7 +59,7 @@ import uploadPdf from '../../interfaces/middlewares/uploadPdf';
 import uploadAssignment from '../../interfaces/middlewares/uploadAssignment';
 import { saveSlip, savePaymentQr } from '../../infrastructure/storage/PhotoStorage';
 import {
-  loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema,
+  loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema,
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, attendanceReportQuerySchema, absenceNotifySchema,
@@ -310,6 +310,8 @@ router.post('/attendance/scan', deviceKeyFailureLimiter, AuthMiddleware.verifyDe
 // Admin's manual/simulated tap: same use case as the gate, authenticated as a user
 // instead of with the device key (which must never reach a browser).
 router.post('/attendance/scan/manual', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), kioskScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
+// Today's gate logs for the kiosk screen (survives reloads; same data on every gate).
+router.get('/attendance/scans/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['attendance.manual_tap', 'attendance.manage']), validate(attendanceTodayQuerySchema, 'query'), attendanceController.listTodayScans);
 router.get('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceQuerySchema, 'query'), attendanceController.listDaily);
 router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceSaveSchema), attendanceController.saveDaily);
 router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), attendanceController.runAutoAbsence);
