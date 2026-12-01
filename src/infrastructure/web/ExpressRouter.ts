@@ -63,7 +63,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopSellersSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -325,6 +325,9 @@ router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.autho
 router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), attendanceController.runAutoAbsence);
 
 // ─── Wallet (shop purchase) ─────────────────────────────
+// Point of sale: shops this cashier may use, and undoing their own recent sale.
+router.get('/pos/context', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.posContext);
+router.post('/pos/undo/:transactionId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.undo);
 router.get('/wallet/card/:uid', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), walletController.lookupCard);
 router.post('/wallet/process', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.pos'), validate(walletProcessSchema), walletController.processTransaction);
 
@@ -389,6 +392,8 @@ router.delete('/shops/rentals/:rentalId', AuthMiddleware.verifyToken, AuthMiddle
 
 router.get('/shops', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.list);
 router.get('/shops/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.get);
+router.get('/shops/:id/sellers', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), walletController.listSellers);
+router.put('/shops/:id/sellers', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopSellersSchema), walletController.setSellers);
 router.get('/shops/:id/rentals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), shopController.listRentals);
 router.post('/shops/:id/rentals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopRentalPaymentCreateSchema), shopController.createRental);
 router.post('/shops', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.shops_manage'), validate(shopCreateSchema), shopController.create);

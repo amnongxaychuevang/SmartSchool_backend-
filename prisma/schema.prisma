@@ -62,8 +62,11 @@ model User {
   lastLogin    DateTime? @map("last_login")
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime? @updatedAt @map("updated_at")
+  // A shop seller: the point of sale only sells for this shop (null = any shop, school staff).
+  posShopId    Int?      @map("pos_shop_id")
 
   // Relations
+  posShop               Shop?                  @relation("ShopSellers", fields: [posShopId], references: [shopId], onDelete: SetNull)
   role                  Role                   @relation(fields: [roleId], references: [roleId], onDelete: Restrict)
   classes               Class[]                @relation("HomeroomTeacher")
   parentStudents        ParentStudent[]
@@ -107,6 +110,7 @@ model User {
   classDismissals     ClassDismissal[]     @relation("ClassDismissalCreator")
 
   @@index([roleId])
+  @@index([posShopId])
   @@map("users")
 }
 
@@ -643,6 +647,7 @@ model Shop {
   createdAt         DateTime @default(now()) @map("created_at")
 
   transactions   WalletTransaction[]
+  sellers        User[]              @relation("ShopSellers")
   blockedBy      BlockedShop[]
   rentalPayments ShopRentalPayment[]
 

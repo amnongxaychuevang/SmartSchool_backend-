@@ -94,6 +94,10 @@ export const walletProcessSchema = z.object({
   shopId: z.coerce.number().int().positive(),
 });
 
+export const shopSellersSchema = z.object({
+  userIds: z.array(z.coerce.number().int().positive()).max(50),
+});
+
 export const walletTopUpSchema = z.object({
   amount: z.coerce.number().positive("Amount must be greater than 0"),
   descriptionEn: z.string().max(255).optional(),
