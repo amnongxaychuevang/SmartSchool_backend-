@@ -1,5 +1,7 @@
 import teacherLeaveRepository from '../../infrastructure/repositories/TeacherLeaveRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
+import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
+import notifyClassDismissal from '../../application/use-cases/attendance/NotifyClassDismissal';
 
 class TeacherLeaveController {
   // ── Teacher portal ──
@@ -54,9 +56,53 @@ class TeacherLeaveController {
     }
   }
 
+  // GET /teacher-leaves/:id/approval-context — the teacher's classes and the school days the leave covers.
+  async approvalContext(req, res, next) {
+    try {
+      res.json({ success: true, data: await teacherLeaveRepository.approvalContext(Number(req.params.id)) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async decide(req, res, next) {
     try {
-      const leave = await teacherLeaveRepository.decide(Number(req.params.id), req.body.status, req.user.userId, req.body.note);
+      const leaveId = Number(req.params.id);
+      const dismiss = req.body.status === 'approved' ? req.body.dismiss : undefined;
+      // Check the classes before deciding, so a bad request changes nothing.
+      let context: Awaited<ReturnType<typeof teacherLeaveRepository.approvalContext>> | null = null;
+      if (dismiss) {
+        context = await teacherLeaveRepository.approvalContext(leaveId);
+        const allowed = new Set(context.classes.map((c) => c.classId));
+        if (dismiss.classIds.some((id: number) => !allowed.has(Number(id)))) {
+          throw Object.assign(new Error('The teacher does not teach one of these classes'), { statusCode: 400 });
+        }
+      }
+
+      const leave = await teacherLeaveRepository.decide(leaveId, req.body.status, req.user.userId, req.body.note);
+
+      // No substitute: let the chosen classes out early on each school day of the leave.
+      let dismissals = 0;
+      if (dismiss && context && context.schoolDays.length) {
+        const teacherName = leave?.teacher?.user?.fullNameLo || leave?.teacher?.user?.fullNameEn || '';
+        const reason = `ຄູລາພັກ / Teacher on leave${teacherName ? `: ${teacherName}` : ''}`.slice(0, 255);
+        for (const classId of new Set<number>(dismiss.classIds.map(Number))) {
+          for (const date of context.schoolDays) {
+            await punctualityRepository.saveDismissal({ classId, date, dismissedAt: dismiss.dismissedAt, reason, createdBy: req.user.userId });
+            dismissals += 1;
+          }
+          if (dismiss.notifyParents !== false) {
+            // Parents are told when to collect, not why the teacher is away.
+            notifyClassDismissal.execute({ classId, days: context.schoolDays, dismissedAt: dismiss.dismissedAt, reason: null })
+              .catch((err) => console.error('[TeacherLeave] Parent notification error:', err));
+          }
+        }
+        auditLogRepository.log({
+          userId: req.user.userId, action: 'create', entityType: 'class_dismissal',
+          detail: { teacherLeaveId: leaveId, classIds: dismiss.classIds, days: context.schoolDays, dismissedAt: dismiss.dismissedAt },
+          ipAddress: req.ip,
+        });
+      }
       await auditLogRepository.log({
         userId: req.user.userId,
         action: req.body.status === 'approved' ? 'approve' : 'reject',
@@ -78,7 +124,7 @@ class TeacherLeaveController {
         });
       }
 
-      res.json({ success: true, data: { leave } });
+      res.json({ success: true, data: { leave, dismissals } });
     } catch (error) {
       next(error);
     }

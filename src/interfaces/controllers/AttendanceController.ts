@@ -1,3 +1,4 @@
+import notifyClassDismissal from '../../application/use-cases/attendance/NotifyClassDismissal';
 import ScanCard from '../../application/use-cases/attendance/ScanCard';
 import cardRepository from '../../infrastructure/repositories/CardRepository';
 import attendanceRepository from '../../infrastructure/repositories/AttendanceRepository';
@@ -96,6 +97,9 @@ class AttendanceController {
       const { classId, date, dismissedAt, reason } = req.body;
       await assertTeacherClass(req.user, Number(classId));
       const dismissal = await punctualityRepository.saveDismissal({ classId: Number(classId), date, dismissedAt, reason, createdBy: req.user.userId });
+      // Parents need to know to come early (today or later only).
+      notifyClassDismissal.execute({ classId: Number(classId), days: [date], dismissedAt, reason })
+        .catch((err) => console.error('[Dismissal] Parent notification error:', err));
       auditLogRepository.log({
         userId: req.user.userId, action: 'create', entityType: 'class_dismissal', entityId: dismissal.id,
         detail: { classId: Number(classId), date, dismissedAt, reason }, ipAddress: req.ip,

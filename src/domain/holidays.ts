@@ -58,7 +58,7 @@ export function isHolidayReminderDue(now: Date, settings: HolidayReminderSetting
   return settings.enabled && schoolMinutesOfDay(now) >= parseClockTime(settings.sendTime);
 }
 
-const nextDay = (ymd: string) => {
+export const nextDay = (ymd: string) => {
   const d = new Date(`${ymd}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);

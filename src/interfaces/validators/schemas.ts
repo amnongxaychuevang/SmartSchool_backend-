@@ -775,6 +775,12 @@ export const teacherLeaveCreateSchema = z.object({
 export const teacherLeaveDecisionSchema = z.object({
   status: z.enum(['approved', 'rejected']),
   note: z.string().max(255).nullable().optional(),
+  // On approval: let these classes out early on every school day of the leave (no substitute).
+  dismiss: z.object({
+    classIds: z.array(z.coerce.number().int().positive()).min(1).max(30),
+    dismissedAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
+    notifyParents: z.boolean().default(true),
+  }).optional(),
 });
 
 // ─── Homework / Assignments ───────────────────────────────

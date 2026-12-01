@@ -552,6 +552,7 @@ router.get('/teacher-leaves/me', AuthMiddleware.verifyToken, AuthMiddleware.requ
 router.post('/teacher-leaves/me', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['teacher']), validate(teacherLeaveCreateSchema), teacherLeaveController.create);
 router.delete('/teacher-leaves/me/:id', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['teacher']), teacherLeaveController.cancel);
 router.get('/teacher-leaves', AuthMiddleware.verifyToken, AuthMiddleware.authorize('teachers.leave_manage'), teacherLeaveController.list);
+router.get('/teacher-leaves/:id/approval-context', AuthMiddleware.verifyToken, AuthMiddleware.authorize('teachers.leave_manage'), teacherLeaveController.approvalContext);
 router.put('/teacher-leaves/:id/status', AuthMiddleware.verifyToken, AuthMiddleware.authorize('teachers.leave_manage'), validate(teacherLeaveDecisionSchema), teacherLeaveController.decide);
 
 // ─── Homework / Assignments ─────────────────────────────
