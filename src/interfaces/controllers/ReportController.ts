@@ -1,12 +1,30 @@
 import GetAttendanceReport from '../../application/use-cases/reports/GetAttendanceReport';
 import NotifyAbsence from '../../application/use-cases/reports/NotifyAbsence';
 import prisma from '../../infrastructure/database/PrismaClient';
+import dailyAttendanceRepository from '../../infrastructure/repositories/DailyAttendanceRepository';
+import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
+import { readAttendanceScanSettings } from '../../domain/attendanceScan';
 
 const getAttendanceReport = new GetAttendanceReport();
 const notifyAbsence = new NotifyAbsence();
 
 class ReportController {
   // GET /reports/attendance?range=today|7d|30d
+  // GET /reports/punctuality?month=YYYY-MM&classId= — who came late / left early this month, and by how much.
+  async punctuality(req, res, next) {
+    try {
+      const [report, stored] = await Promise.all([
+        dailyAttendanceRepository.monthlyPunctuality(String(req.query.month), req.query.classId ? Number(req.query.classId) : undefined),
+        settingsRepository.get('attendanceScan'),
+      ]);
+      // The school day the minutes are measured against (report viewers may not read settings).
+      const { schoolStart, schoolEnd } = readAttendanceScanSettings(stored);
+      res.json({ success: true, data: { ...report, schoolStart, schoolEnd } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async attendance(req, res, next) {
     try {
       const data = await getAttendanceReport.execute(req.query.range ?? 'today');

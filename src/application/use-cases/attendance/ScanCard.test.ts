@@ -21,7 +21,11 @@ function setup(lastLog: { logType: string; logTime: Date } | null, stored: unkno
     getLastLogToday: vi.fn().mockResolvedValue(lastLog),
     create: vi.fn(async (data) => ({ ...data, logId: 1, logTime: NOW })),
   };
-  const dailyAttendanceRepository = { recordCheckIn: vi.fn().mockResolvedValue(undefined) };
+  const dailyAttendanceRepository = {
+    recordCheckIn: vi.fn().mockResolvedValue(undefined),
+    recordCheckOut: vi.fn().mockResolvedValue(undefined),
+    clearCheckOut: vi.fn().mockResolvedValue(undefined),
+  };
   const useCase = new ScanCard(
     { findByUid: vi.fn().mockResolvedValue(card) },
     attendanceRepository,
@@ -78,6 +82,33 @@ describe('ScanCard', () => {
     expect(result.logType).toBe('check_out');
     expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ logType: 'check_out' }), 'tx');
     expect(dispatcher.notifyParents).toHaveBeenCalledTimes(1);
+  });
+
+  it('records minutes late on the first arrival (school start 07:30, scan 07:40)', async () => {
+    const { useCase, attendanceRepository, dailyAttendanceRepository } = setup(null);
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result.lateMinutes).toBe(10);
+    expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: 10, earlyLeaveMinutes: null }), 'tx');
+    expect(dailyAttendanceRepository.recordCheckIn).toHaveBeenCalledWith(5, NOW, 10);
+  });
+
+  it('records minutes left early on a check-out (school end 16:00, scan 07:40)', async () => {
+    const { useCase, dailyAttendanceRepository } = setup({ logType: 'check_in', logTime: ago(31 * 60) });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result.earlyLeaveMinutes).toBe(500);
+    expect(dailyAttendanceRepository.recordCheckOut).toHaveBeenCalledWith(5, NOW, 500);
+  });
+
+  it('does not count coming back after going out as late, and clears the early leave', async () => {
+    const { useCase, attendanceRepository, dailyAttendanceRepository } = setup({ logType: 'check_out', logTime: ago(10 * 60) });
+    const result = await useCase.execute('UID-5', 'Main Gate');
+
+    expect(result.logType).toBe('check_in');
+    expect(attendanceRepository.create).toHaveBeenCalledWith(expect.objectContaining({ lateMinutes: null }), 'tx');
+    expect(dailyAttendanceRepository.recordCheckIn).not.toHaveBeenCalled();
+    expect(dailyAttendanceRepository.clearCheckOut).toHaveBeenCalledWith(5, NOW);
   });
 
   it('uses the school setting when one is saved', async () => {

@@ -4,6 +4,7 @@ import feeRepository from '../../infrastructure/repositories/FeeRepository';
 import walletRepository from '../../infrastructure/repositories/WalletRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import GetAttendanceReport from '../../application/use-cases/reports/GetAttendanceReport';
+import dailyAttendanceRepository from '../../infrastructure/repositories/DailyAttendanceRepository';
 import { getCurrentAcademicYear } from '../../infrastructure/repositories/AcademicYear';
 import { buildWorkbook, sendWorkbook, exportLang, type ExportColumn, type ExportLang } from '../../infrastructure/export/excel';
 import { schoolDateString } from '../../domain/schoolTime';
@@ -53,6 +54,30 @@ class ReportExportController {
           { header: L('ສະຖານະ', 'Status'), value: (a) => ATT_STATUS[a.status]?.[lang] ?? a.status, width: 12 },
           { header: L('ເຫດຜົນ', 'Reason'), value: (a) => a.leaveReason, width: 28 },
           { header: L('ແຈ້ງຜູ້ປົກຄອງ', 'Parent notice'), value: (a) => a.notification, width: 14 },
+        ],
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /reports/punctuality/export?month=YYYY-MM&classId=
+  async punctuality(req, res, next) {
+    try {
+      const lang = exportLang(req);
+      const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month)) ? String(req.query.month) : schoolDateString(new Date()).slice(0, 7);
+      const classId = req.query.classId ? Number(req.query.classId) : undefined;
+      const report = await dailyAttendanceRepository.monthlyPunctuality(month, Number.isInteger(classId) && classId! > 0 ? classId : undefined);
+      await send(req, res, {
+        report: 'punctuality', file: `punctuality-${month}`, sheet: L('ມາຊ້າ-ອອກໄວ', 'Late & early'), lang, rows: report.rows,
+        columns: [
+          { header: L('ລະຫັດນັກຮຽນ', 'Student code'), value: (r) => r.studentCode, width: 16 },
+          { header: L('ນັກຮຽນ', 'Student'), value: (r) => pick(lang, r.fullNameLo, r.fullNameEn), width: 26 },
+          { header: L('ຫ້ອງຮຽນ', 'Class'), value: (r) => pick(lang, r.classNameLo, r.classNameEn), width: 10 },
+          { header: L('ມາຊ້າ (ຄັ້ງ)', 'Late (days)'), value: (r) => r.lateDays, width: 12 },
+          { header: L('ມາຊ້າ (ນາທີ)', 'Late (minutes)'), value: (r) => r.lateMinutes, width: 14 },
+          { header: L('ອອກໄວ (ຄັ້ງ)', 'Left early (days)'), value: (r) => r.earlyDays, width: 14 },
+          { header: L('ອອກໄວ (ນາທີ)', 'Left early (minutes)'), value: (r) => r.earlyMinutes, width: 16 },
         ],
       });
     } catch (error) {

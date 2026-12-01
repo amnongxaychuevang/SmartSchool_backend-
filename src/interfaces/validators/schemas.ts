@@ -33,6 +33,10 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 export const attendanceReportQuerySchema = z.object({
   range: z.enum(["today", "7d", "30d"]).optional(),
 });
+export const punctualityReportQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Expected YYYY-MM"),
+  classId: z.coerce.number().int().positive().optional(),
+});
 export const absenceNotifySchema = z.object({
   studentId: z.coerce.number().int().positive(),
   date: isoDate,
@@ -625,7 +629,10 @@ export const settingsSaveSchema = z
       .object({
         duplicateSeconds: z.number().int().min(ATTENDANCE_SCAN_LIMITS.duplicateSeconds.min).max(ATTENDANCE_SCAN_LIMITS.duplicateSeconds.max),
         minStayMinutes: z.number().int().min(ATTENDANCE_SCAN_LIMITS.minStayMinutes.min).max(ATTENDANCE_SCAN_LIMITS.minStayMinutes.max),
+        schoolStart: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
+        schoolEnd: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
       })
+      .refine((v) => v.schoolStart < v.schoolEnd, { message: "School end must be after school start", path: ["schoolEnd"] })
       .optional(),
     // The school account parents transfer top-ups to (shown in the parent portal).
     paymentInfo: z

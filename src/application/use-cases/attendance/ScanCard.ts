@@ -1,5 +1,5 @@
 import dispatcher from '../../../infrastructure/notifications/NotificationDispatcher';
-import { readAttendanceScanSettings, scanRepeatReason } from '../../../domain/attendanceScan';
+import { earlyLeaveMinutes, lateMinutes, readAttendanceScanSettings, scanRepeatReason } from '../../../domain/attendanceScan';
 
 class ScanCard {
   cardRepository: any;
@@ -33,15 +33,20 @@ class ScanCard {
     // arriving together cannot both become new logs.
     const outcome = await this.attendanceRepository.withStudentLock(card.studentId, async (tx) => {
       const lastLog = await this.attendanceRepository.getLastLogToday(card.studentId, tx);
-      const repeat = scanRepeatReason(lastLog, new Date(), settings);
+      const now = new Date();
+      const repeat = scanRepeatReason(lastLog, now, settings);
       if (repeat) return { repeat, log: lastLog };
 
+      const logType = lastLog && lastLog.logType === 'check_in' ? 'check_out' : 'check_in';
       const log = await this.attendanceRepository.create({
         studentId: card.studentId,
         cardId: card.cardId,
-        logType: lastLog && lastLog.logType === 'check_in' ? 'check_out' : 'check_in',
+        logType,
         gateLocationEn: gateLocation,
         gateLocationLo: gateLocation,
+        // Late only counts on the day's first arrival, not on coming back after going out.
+        lateMinutes: logType === 'check_in' && !lastLog ? lateMinutes(now, settings) : null,
+        earlyLeaveMinutes: logType === 'check_out' ? earlyLeaveMinutes(now, settings) : null,
       }, tx);
       return { repeat: null, log };
     });
@@ -64,6 +69,8 @@ class ScanCard {
         logId: outcome.log.logId,
         logType: outcome.log.logType,
         gateLocation: outcome.log.gateLocationEn ?? null,
+        lateMinutes: outcome.log.lateMinutes ?? null,
+        earlyLeaveMinutes: outcome.log.earlyLeaveMinutes ?? null,
         studentId: card.studentId,
         cardUid,
         time: outcome.log.logTime,
@@ -74,8 +81,13 @@ class ScanCard {
     const attendanceLog = outcome.log;
     const logType = attendanceLog.logType;
 
-    if (logType === 'check_in') {
-      await this.dailyAttendanceRepository.recordCheckIn(card.studentId, attendanceLog.logTime);
+    if (logType === 'check_in' && attendanceLog.lateMinutes == null) {
+      // Coming back after going out earlier today.
+      await this.dailyAttendanceRepository.clearCheckOut(card.studentId, attendanceLog.logTime);
+    } else if (logType === 'check_in') {
+      await this.dailyAttendanceRepository.recordCheckIn(card.studentId, attendanceLog.logTime, attendanceLog.lateMinutes ?? 0);
+    } else {
+      await this.dailyAttendanceRepository.recordCheckOut(card.studentId, attendanceLog.logTime, attendanceLog.earlyLeaveMinutes ?? 0);
     }
 
     const timeStr = new Date(attendanceLog.logTime).toLocaleString('en-GB', {
@@ -100,6 +112,8 @@ class ScanCard {
       logId: attendanceLog.logId,
       logType,
       gateLocation: attendanceLog.gateLocationEn ?? null,
+      lateMinutes: attendanceLog.lateMinutes ?? null,
+      earlyLeaveMinutes: attendanceLog.earlyLeaveMinutes ?? null,
       studentId: card.studentId,
       cardUid,
       time: attendanceLog.logTime,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ATTENDANCE_SCAN_DEFAULTS, readAttendanceScanSettings, scanRepeatReason } from './attendanceScan';
+import { ATTENDANCE_SCAN_DEFAULTS, earlyLeaveMinutes, lateMinutes, readAttendanceScanSettings, scanRepeatReason } from './attendanceScan';
 
 const s = { duplicateSeconds: 60, minStayMinutes: 30 };
 const at = (iso: string) => new Date(iso);
@@ -13,7 +13,7 @@ describe('attendanceScan settings', () => {
   });
 
   it('keeps valid values and replaces out-of-range or non-integer ones', () => {
-    expect(readAttendanceScanSettings({ duplicateSeconds: 10, minStayMinutes: 0 })).toEqual({ duplicateSeconds: 10, minStayMinutes: 0 });
+    expect(readAttendanceScanSettings({ duplicateSeconds: 10, minStayMinutes: 0 })).toMatchObject({ duplicateSeconds: 10, minStayMinutes: 0 });
     expect(readAttendanceScanSettings({ duplicateSeconds: 1, minStayMinutes: -5 })).toEqual(ATTENDANCE_SCAN_DEFAULTS);
     expect(readAttendanceScanSettings({ duplicateSeconds: '60', minStayMinutes: 2.5 })).toEqual(ATTENDANCE_SCAN_DEFAULTS);
   });
@@ -44,5 +44,26 @@ describe('scanRepeatReason', () => {
 
   it('has no minimum stay when it is set to 0', () => {
     expect(scanRepeatReason(checkIn, at('2026-12-01T00:32:00Z'), { duplicateSeconds: 60, minStayMinutes: 0 })).toBeNull();
+  });
+});
+
+describe('punctuality', () => {
+  const times = { schoolStart: '07:30', schoolEnd: '16:00' };
+
+  it('counts minutes late after the school start, in Vientiane time', () => {
+    expect(lateMinutes(new Date('2026-12-01T00:30:00Z'), times)).toBe(0); // 07:30
+    expect(lateMinutes(new Date('2026-12-01T00:42:00Z'), times)).toBe(12); // 07:42
+    expect(lateMinutes(new Date('2026-12-01T00:10:00Z'), times)).toBe(0); // early arrival
+  });
+
+  it('counts minutes left before the school end', () => {
+    expect(earlyLeaveMinutes(new Date('2026-12-01T08:35:00Z'), times)).toBe(25); // 15:35
+    expect(earlyLeaveMinutes(new Date('2026-12-01T09:00:00Z'), times)).toBe(0); // 16:00
+    expect(earlyLeaveMinutes(new Date('2026-12-01T10:15:00Z'), times)).toBe(0); // after school
+  });
+
+  it('reads school times and falls back on bad ones', () => {
+    expect(readAttendanceScanSettings({ schoolStart: '08:00', schoolEnd: '15:30' })).toMatchObject({ schoolStart: '08:00', schoolEnd: '15:30' });
+    expect(readAttendanceScanSettings({ schoolStart: '8:00', schoolEnd: '25:00' })).toMatchObject({ schoolStart: '07:30', schoolEnd: '16:00' });
   });
 });

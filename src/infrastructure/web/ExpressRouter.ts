@@ -62,7 +62,7 @@ import {
   loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema,
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema,
-  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, attendanceReportQuerySchema, absenceNotifySchema,
+  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
   walletProcessSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
@@ -437,6 +437,7 @@ router.delete('/academic-terms/:id', AuthMiddleware.verifyToken, AuthMiddleware.
 // ─── Report exports (one standard: report filters, bilingual .xlsx, audit-logged) ───
 const reportExport = [AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.export')];
 router.get('/reports/attendance/export', ...reportExport, reportExportController.attendance);
+router.get('/reports/punctuality/export', ...reportExport, reportExportController.punctuality);
 router.get('/reports/grades/export', ...reportExport, reportExportController.grades);
 router.get('/reports/wallet/export', ...reportExport, reportExportController.wallet);
 router.get('/reports/fees/export', ...reportExport, reportExportController.fees);
@@ -446,6 +447,7 @@ router.get('/reports/class-results/export', ...reportExport, reportExportControl
 router.get('/reports/students', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), schoolReportController.studentStats);
 
 router.get('/reports/attendance', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), validate(attendanceReportQuerySchema, 'query'), reportController.attendance);
+router.get('/reports/punctuality', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), validate(punctualityReportQuerySchema, 'query'), reportController.punctuality);
 router.post('/reports/attendance/notify', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), validate(absenceNotifySchema), reportController.notifyAbsence);
 router.get('/reports/shop-sales', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.view', 'reports.view']), reportController.shopSales);
 router.get('/reports/cashflow', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.view', 'reports.view']), schoolReportController.cashflow);

@@ -50,6 +50,8 @@ class AttendanceRepository {
           logType: true,
           logTime: true,
           gateLocationEn: true,
+          lateMinutes: true,
+          earlyLeaveMinutes: true,
           student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
         },
       }),
@@ -69,6 +71,8 @@ class AttendanceRepository {
         gateLocationEn: data.gateLocationEn ?? null,
         gateLocationLo: data.gateLocationLo ?? null,
         isManualEntry: data.isManualEntry ?? false,
+        lateMinutes: data.lateMinutes ?? null,
+        earlyLeaveMinutes: data.earlyLeaveMinutes ?? null,
         manualEntryBy: data.manualEntryBy ?? null,
       },
     });

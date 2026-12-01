@@ -488,6 +488,10 @@ model AttendanceLog {
   manualEntryBy  Int?     @map("manual_entry_by")
   notified       Boolean  @default(false)
   remark         String?  @map("remark") @db.VarChar(255)
+  // Punctuality at this scan (school start/end from the "attendanceScan" setting):
+  // minutes late on the day's first check-in, minutes early on a check-out.
+  lateMinutes       Int?  @map("late_minutes")
+  earlyLeaveMinutes Int?  @map("early_leave_minutes")
 
   student       Student @relation(fields: [studentId], references: [studentId], onDelete: Cascade)
   card          Card?   @relation(fields: [cardId], references: [cardId], onDelete: SetNull)
@@ -523,6 +527,11 @@ model DailyAttendance {
   status       AttendanceStatus
   source       AttendanceSource
   firstCheckIn DateTime?        @map("first_check_in")
+  // Gate punctuality for the day: late on the first check-in; early on the last check-out
+  // (a student who leaves early and comes back counts by their final departure).
+  lateMinutes       Int?      @map("late_minutes")
+  lastCheckOut      DateTime? @map("last_check_out")
+  earlyLeaveMinutes Int?      @map("early_leave_minutes")
   note         String?          @db.VarChar(255)
   recordedBy   Int?             @map("recorded_by")
   updatedAt    DateTime         @updatedAt @map("updated_at")
