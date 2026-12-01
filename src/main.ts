@@ -78,6 +78,9 @@ app.use('/api', rateLimit({
     const userId = tokenUserId(req);
     return userId ? `user:${userId}` : `ip:${ipKeyGenerator(req.ip ?? '')}`;
   },
+  // Gate scans have their own per-gate limits (ExpressRouter); a busy gate kiosk must
+  // not use up its account's general allowance in one morning.
+  skip: (req) => req.method === 'POST' && (req.path === '/attendance/scan' || req.path === '/attendance/scan/manual'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests, please slow down and try again shortly' },

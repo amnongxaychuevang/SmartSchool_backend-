@@ -5,6 +5,7 @@ import dailyAttendanceRepository from '../../infrastructure/repositories/DailyAt
 import { teacherHasClass } from '../../infrastructure/repositories/AcademicYear';
 import MarkAutoAbsences from '../../application/use-cases/attendance/MarkAutoAbsences';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
+import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
 
 // Teachers may only read/mark attendance for their own classes.
 const assertTeacherClass = async (user, classId: number) => {
@@ -16,7 +17,8 @@ const assertTeacherClass = async (user, classId: number) => {
 const scanCardUseCase = new ScanCard(
   cardRepository,
   attendanceRepository,
-  dailyAttendanceRepository
+  dailyAttendanceRepository,
+  settingsRepository,
 );
 
 const markAutoAbsences = new MarkAutoAbsences();
@@ -45,7 +47,8 @@ class AttendanceController {
 
       const result = await scanCardUseCase.execute(cardUid, gateLocation);
 
-      if (req.app.get('socketManager')) {
+      // A repeat scan changes nothing, so the live feed is not told about it.
+      if (!result.duplicate && req.app.get('socketManager')) {
         req.app.get('socketManager').broadcast('live-feed-update', result);
       }
 

@@ -1,5 +1,5 @@
 import { Router  } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 const router = Router();
 
 // Controllers
@@ -112,6 +112,49 @@ const scanLimiter = rateLimit({
   limit: 30, // generous for a busy gate, still bounds spam
   standardHeaders: true,
   legacyHeaders: false,
+});
+
+// Gate attendance scans. Counted per gate (kiosk account or device gate), not per IP:
+// every gate of a school usually shares one internet address, and a morning rush
+// at one gate must not lock out the others. Runs after authentication.
+const GATE_SCANS_PER_MINUTE = Number(process.env.SCAN_RATE_PER_MINUTE) || 120;
+const retryAfterMessage = (req) => ({
+  success: false,
+  code: 'SCAN_RATE_LIMIT',
+  message: 'Too many scans at this gate, please wait a moment',
+  retryAfter: req.rateLimit?.resetTime
+    ? Math.max(1, Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000))
+    : 60,
+});
+const kioskScanLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: GATE_SCANS_PER_MINUTE,
+  keyGenerator: (req: any) => `kiosk:${req.user?.userId}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: retryAfterMessage,
+});
+const deviceScanLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: GATE_SCANS_PER_MINUTE,
+  keyGenerator: (req: any) => {
+    const gate = typeof req.body?.gateLocation === 'string' ? req.body.gateLocation.trim().slice(0, 50) : '';
+    return gate ? `gate:${gate}` : `gate-ip:${ipKeyGenerator(req.ip ?? '')}`;
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: retryAfterMessage,
+});
+// Wrong or missing device keys, per IP: stops guessing the key. Only 401s count, so a
+// gate reading many unknown cards (404) is never locked out.
+const deviceKeyFailureLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 401,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many invalid device key attempts, please try again later' },
 });
 
 const resetLimiter = rateLimit({
@@ -260,10 +303,10 @@ router.put('/leave-requests/:id/status', AuthMiddleware.verifyToken, AuthMiddlew
 
 // ─── Attendance ─────────────────────────────────────────
 // Hit by unauthenticated gate hardware — protected by a shared device key instead of a user JWT.
-router.post('/attendance/scan', scanLimiter, AuthMiddleware.verifyDeviceKey, validate(attendanceScanSchema), attendanceController.scanCard);
+router.post('/attendance/scan', deviceKeyFailureLimiter, AuthMiddleware.verifyDeviceKey, deviceScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
 // Admin's manual/simulated tap: same use case as the gate, authenticated as a user
 // instead of with the device key (which must never reach a browser).
-router.post('/attendance/scan/manual', scanLimiter, AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), validate(attendanceScanSchema), attendanceController.scanCard);
+router.post('/attendance/scan/manual', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manual_tap'), kioskScanLimiter, validate(attendanceScanSchema), attendanceController.scanCard);
 router.get('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceQuerySchema, 'query'), attendanceController.listDaily);
 router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceSaveSchema), attendanceController.saveDaily);
 router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), attendanceController.runAutoAbsence);

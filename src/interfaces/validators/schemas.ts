@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BLOOD_TYPES } from "../../domain/bloodTypes";
 import { ALL_PERMISSIONS } from "../../domain/permissions";
 import { LAO_PHONE_PATTERN, normalizeLaoPhone } from "../../domain/phone";
+import { ATTENDANCE_SCAN_LIMITS } from "../../domain/attendanceScan";
 
 // ─── Auth ───────────────────────────────────────────────
 export const loginSchema = z.object({
@@ -611,6 +612,13 @@ export const settingsSaveSchema = z
         cutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM"),
         schoolDays: z.array(z.number().int().min(0).max(6)).max(7),
         notifyParents: z.boolean(),
+      })
+      .optional(),
+    // Gate scans: repeat-scan window and minimum stay after a check-in (see domain/attendanceScan).
+    attendanceScan: z
+      .object({
+        duplicateSeconds: z.number().int().min(ATTENDANCE_SCAN_LIMITS.duplicateSeconds.min).max(ATTENDANCE_SCAN_LIMITS.duplicateSeconds.max),
+        minStayMinutes: z.number().int().min(ATTENDANCE_SCAN_LIMITS.minStayMinutes.min).max(ATTENDANCE_SCAN_LIMITS.minStayMinutes.max),
       })
       .optional(),
     // The school account parents transfer top-ups to (shown in the parent portal).

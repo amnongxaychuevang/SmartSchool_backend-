@@ -7,6 +7,11 @@ class SettingsRepository {
     return Object.fromEntries(rows.map((row) => [row.key, row.value]));
   }
 
+  async get(key: string): Promise<unknown> {
+    const row = await prisma.schoolSetting.findUnique({ where: { key } });
+    return row?.value ?? null;
+  }
+
   async upsertMany(settings: Record<string, unknown>, updatedBy?: number) {
     await prisma.$transaction(
       Object.entries(settings).map(([key, value]) =>
