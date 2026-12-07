@@ -1,5 +1,6 @@
 import GetDashboardStatsUseCase from '../../application/use-cases/dashboard/GetDashboardStatsUseCase';
 import prisma from '../../infrastructure/database/PrismaClient';
+import { topPerformersForMonth } from '../../infrastructure/repositories/TopPerformersRepository';
 import schoolEventRepository from '../../infrastructure/repositories/SchoolEventRepository';
 import roleRepository from '../../infrastructure/repositories/RoleRepository';
 import { startOfSchoolDay, addDays } from '../../domain/schoolTime';
@@ -67,54 +68,10 @@ class DashboardController {
     }
   }
 
+  // Top 3 of each class from last month's published scores (none that month: no classes).
   async topPerformers(req, res, next) {
     try {
-      // Get all classes with top 3 students by average grade
-      const classes = await prisma.class.findMany({
-        select: { classId: true, classNameEn: true, classNameLo: true },
-      });
-
-      const classesData = await Promise.all(
-        classes.map(async (cls) => {
-          // Get all students in the class
-          const students = await prisma.student.findMany({
-            where: { classStudents: { some: { classId: cls.classId } } },
-            select: {
-              studentId: true,
-              fullNameLo: true,
-              fullNameEn: true,
-            },
-          });
-
-          // Get average grade for each student
-          const studentsWithGrades = await Promise.all(
-            students.map(async (student) => {
-              const avg = await prisma.grade.aggregate({
-                _avg: { score: true },
-                where: { studentId: student.studentId },
-              });
-              return {
-                ...student,
-                averageGrade: Number(avg._avg.score) || 0,
-              };
-            })
-          );
-
-          // Sort by average grade and take top 3
-          const topStudents = studentsWithGrades
-            .sort((a, b) => b.averageGrade - a.averageGrade)
-            .slice(0, 3);
-
-          return {
-            className: cls.classNameEn,
-            classNameEn: cls.classNameEn,
-            classNameLo: cls.classNameLo,
-            topStudents,
-          };
-        })
-      );
-
-      res.json({ success: true, data: { classes: classesData } });
+      res.json({ success: true, data: await topPerformersForMonth() });
     } catch (error) {
       next(error);
     }

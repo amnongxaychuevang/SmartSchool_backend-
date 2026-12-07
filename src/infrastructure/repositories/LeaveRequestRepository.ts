@@ -2,21 +2,25 @@ import prisma from '../database/PrismaClient';
 import dailyAttendanceRepository from './DailyAttendanceRepository';
 
 class LeaveRequestRepository {
-  async findMany({ studentId, homeroomTeacherId, status, search, page = 1, limit = 20 }: any = {}) {
+  async findMany({ studentId, homeroomTeacherId, status, search, classId, page = 1, limit = 20 }: any = {}) {
     const skip = (page - 1) * limit;
     const where: any = {};
 
     if (studentId) where.studentId = parseInt(studentId);
     if (status) where.status = status;
+    const studentWhere: any[] = [];
     if (search) {
-      where.student = {
+      studentWhere.push({
         OR: [
           { fullNameLo: { contains: search } },
           { fullNameEn: { contains: search } },
           { studentCode: { contains: search } },
         ],
-      };
+      });
     }
+    // Students currently enrolled in the chosen class.
+    if (classId) studentWhere.push({ classStudents: { some: { classId, leftAt: null } } });
+    if (studentWhere.length) where.student = { AND: studentWhere };
 
     if (homeroomTeacherId) {
       // Find classes where this teacher is homeroom teacher

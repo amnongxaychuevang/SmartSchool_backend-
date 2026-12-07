@@ -1,5 +1,6 @@
 import { Router  } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { moduleGuard, getModules } from '../modules/ModuleSettings';
 const router = Router();
 
 // Controllers
@@ -65,7 +66,7 @@ import {
   changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
   dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
-  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopPayoutLedgerQuerySchema, shopStatementQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
+  walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopPayoutLedgerQuerySchema, shopStatementQuerySchema, posTodaySalesQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
   userCreateSchema, userUpdateSchema, teacherAccountSchema,
@@ -173,6 +174,17 @@ const resetLimiter = rateLimit({
 // Health check
 router.get('/health', (req, res) => {
   res.json({ success: true, message: 'API routes are working' });
+});
+
+// A module the school turned off (Settings → Modules) refuses its routes, whoever asks.
+router.use(moduleGuard);
+// Which modules are on, for every portal's menus.
+router.get('/modules', AuthMiddleware.verifyToken, async (req, res, next) => {
+  try {
+    res.json({ success: true, data: { modules: await getModules() } });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // ─── Auth ───────────────────────────────────────────────
@@ -340,7 +352,7 @@ router.post('/pos/categories', AuthMiddleware.verifyToken, AuthMiddleware.author
 router.put('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), validate(shopCategoryUpdateSchema), shopProductController.updateCategory);
 router.delete('/pos/categories/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.shops_manage']), shopProductController.deleteCategory);
 // Shop takings and the school's daily payouts to the shops.
-router.get('/pos/sales/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), shopSalesController.today);
+router.get('/pos/sales/today', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), validate(posTodaySalesQuerySchema, 'query'), shopSalesController.today);
 router.get('/pos/sales/statement', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['finance.pos', 'finance.view']), validate(shopStatementQuerySchema, 'query'), shopSalesController.statement);
 router.get('/shop-payouts', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), validate(shopPayoutLedgerQuerySchema, 'query'), shopSalesController.ledger);
 router.get('/shop-payouts/day', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view'), validate(shopPayoutDayQuerySchema, 'query'), shopSalesController.day);
@@ -439,6 +451,8 @@ router.put('/spending-limits/:studentId', AuthMiddleware.verifyToken, AuthMiddle
 
 // ─── Settings (Admin) ─────────────────────────────────────
 router.get('/settings', AuthMiddleware.verifyToken, AuthMiddleware.authorize('settings.manage'), settingsController.get);
+// The school's name and contacts, for printed documents any signed-in user may open (report cards).
+router.get('/settings/school-info', AuthMiddleware.verifyToken, settingsController.schoolInfo);
 router.put('/settings', AuthMiddleware.verifyToken, AuthMiddleware.authorize('settings.manage'), validate(settingsSaveSchema), settingsController.save);
 router.post('/settings/payment-qr', AuthMiddleware.verifyToken, AuthMiddleware.authorize('settings.manage'), uploadImage('qr'), async (req, res, next) => {
   try {
@@ -457,9 +471,10 @@ router.get('/settings/backups/:fileName/download', AuthMiddleware.verifyToken, A
 // ─── Announcements (Admin/Teacher) ────────────────────────
 router.get('/announcements', AuthMiddleware.verifyToken, announcementController.list);
 router.get('/announcements/:id', AuthMiddleware.verifyToken, announcementController.get);
-router.post('/announcements', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage', ['teacher']), validate(announcementCreateSchema), announcementController.create);
-router.put('/announcements/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage', ['teacher']), validate(announcementUpdateSchema), announcementController.update);
-router.delete('/announcements/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage', ['teacher']), announcementController.delete);
+// Writing announcements is for staff with announcements.manage (the teacher portal only reads them).
+router.post('/announcements', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage'), validate(announcementCreateSchema), announcementController.create);
+router.put('/announcements/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage'), validate(announcementUpdateSchema), announcementController.update);
+router.delete('/announcements/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('announcements.manage'), announcementController.delete);
 
 // ─── Academic Terms ─────────────────────────────────────
 router.get('/academic-terms', AuthMiddleware.verifyToken, AuthMiddleware.authorize('academics.view', ['teacher', 'parent']), academicTermController.list);
@@ -544,12 +559,14 @@ router.delete('/bus/students/:studentId', AuthMiddleware.verifyToken, AuthMiddle
 // Records boarding/alighting and notifies parents, so only signed-in transport staff may scan.
 router.post('/bus/scan', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.manage'), busScanLimiter, validate(busScanSchema), busController.scanBusCard);
 router.get('/bus/logs', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.view'), busController.listLogs);
+router.get('/bus/trips', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.view'), busController.listTrips);
 router.get('/bus/manifest', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.view'), busController.getLiveManifest);
 
 // Bus Live GPS Tracking
-router.post('/bus/location', AuthMiddleware.verifyToken, busController.recordLocation);
-router.get('/bus/fleet-locations', AuthMiddleware.verifyToken, busController.getFleetLocations);
-router.get('/bus/routes/:routeId/live', AuthMiddleware.verifyToken, busController.getRouteLocation);
+// Only the driver console (transport staff) reports a bus's position.
+router.post('/bus/location', AuthMiddleware.verifyToken, AuthMiddleware.authorize('transport.manage'), busController.recordLocation);
+router.get('/bus/fleet-locations', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['transport.view', 'transport.manage']), busController.getFleetLocations);
+router.get('/bus/routes/:routeId/live', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['transport.view', 'transport.manage']), busController.getRouteLocation);
 
 // ─── 16. Library Management ─────────────────────────────
 router.get('/library/overview', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.view'), libraryController.getOverview);
@@ -563,6 +580,8 @@ router.get('/library/books/:id', AuthMiddleware.verifyToken, AuthMiddleware.auth
 router.post('/library/books', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), validate(bookCreateSchema), libraryController.createBook);
 router.put('/library/books/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), validate(bookUpdateSchema), libraryController.updateBook);
 router.delete('/library/books/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), libraryController.deleteBook);
+router.post('/library/books/:id/cover', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), uploadImage('cover'), libraryController.uploadCover);
+router.delete('/library/books/:id/cover', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), libraryController.deleteCover);
 
 router.get('/library/loans', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.view'), libraryController.listLoans);
 router.post('/library/borrow', AuthMiddleware.verifyToken, AuthMiddleware.authorize('library.manage'), validate(bookBorrowSchema), libraryController.borrowBook);
@@ -593,7 +612,8 @@ router.delete('/assignments/:id', AuthMiddleware.verifyToken, AuthMiddleware.aut
 
 // Submissions & Grading
 router.get('/assignments/:id/submissions', AuthMiddleware.verifyToken, AuthMiddleware.authorize('assignments.view', ['teacher']), assignmentController.listSubmissions);
-router.post('/assignments/:id/submit', AuthMiddleware.verifyToken, uploadAssignment('file'), assignmentController.submit);
+// A parent hands in homework for their own child, in that child's class.
+router.post('/assignments/:id/submit', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), uploadAssignment('file'), assignmentController.submit);
 router.put('/assignments/submissions/:submissionId/grade', AuthMiddleware.verifyToken, AuthMiddleware.authorize('assignments.manage', ['teacher']), assignmentController.grade);
 router.get('/assignments/student/:studentId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('assignments.view', ['parent']), assignmentController.listForStudent);
 
@@ -636,15 +656,17 @@ router.post('/expenses/:id/receipt', AuthMiddleware.verifyToken, AuthMiddleware.
 router.delete('/expenses/:id/receipt', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.manage'), expenseController.deleteReceipt);
 
 // ─── 21. Summer Extra Classes ──────────────────────────────
-router.get('/summer/courses', AuthMiddleware.verifyToken, summerController.listCourses);
+// Summer school: staff who see academics or fees (registrations hold family and payment details).
+const summerView = AuthMiddleware.authorize(['academics.view', 'academics.manage', 'fees.view', 'fees.manage', 'fees.collect']);
+router.get('/summer/courses', AuthMiddleware.verifyToken, summerView, summerController.listCourses);
 router.post('/summer/courses', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['academics.manage', 'fees.manage']), validate(summerCourseCreateSchema), summerController.createCourse);
 router.put('/summer/courses/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['academics.manage', 'fees.manage']), validate(summerCourseUpdateSchema), summerController.updateCourse);
 router.delete('/summer/courses/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['academics.manage', 'fees.manage']), summerController.deleteCourse);
 
-router.get('/summer/registrations', AuthMiddleware.verifyToken, summerController.listRegistrations);
-router.get('/summer/registrations/:id', AuthMiddleware.verifyToken, summerController.getRegistration);
+router.get('/summer/registrations', AuthMiddleware.verifyToken, summerView, summerController.listRegistrations);
+router.get('/summer/registrations/:id', AuthMiddleware.verifyToken, summerView, summerController.getRegistration);
 router.post('/summer/registrations', AuthMiddleware.verifyToken, AuthMiddleware.authorize(['academics.manage', 'fees.manage', 'fees.collect']), validate(summerRegisterSchema), summerController.register);
-router.get('/summer/stats', AuthMiddleware.verifyToken, summerController.getStats);
+router.get('/summer/stats', AuthMiddleware.verifyToken, summerView, summerController.getStats);
 
 export default router;
 

@@ -173,7 +173,7 @@ class WalletRepository {
   async findByStudentId(studentId) {
     const wallet = await prisma.walletAccount.findUnique({ where: { studentId: parseInt(studentId) } });
     if (!wallet) return null;
-    return new Wallet(wallet);
+    return new Wallet({ ...wallet, balance: Number(wallet.balance) });
   }
 
   /**
@@ -214,7 +214,7 @@ class WalletRepository {
       });
 
       const wallet = await tx.walletAccount.findUnique({ where: { walletId: parseInt(walletId) } });
-      return { wallet: new Wallet(wallet), transaction };
+      return { wallet: new Wallet({ ...wallet, balance: Number(wallet.balance) }), transaction };
     });
   }
 

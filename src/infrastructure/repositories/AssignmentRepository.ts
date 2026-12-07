@@ -105,6 +105,17 @@ export class AssignmentRepository {
   }
 
   /** Submit homework for a student (creates or updates submission). */
+  /** True when this parent is linked to the student and the student is currently in the assignment's class. */
+  async parentMaySubmit(parentUserId: number, studentId: number, assignmentId: number) {
+    const assignment = await prisma.assignment.findUnique({ where: { assignmentId }, select: { classId: true } });
+    if (!assignment) return false;
+    const [link, enrolled] = await Promise.all([
+      prisma.parentStudent.findFirst({ where: { parentUserId, studentId }, select: { id: true } }),
+      prisma.classStudent.findFirst({ where: { studentId, classId: assignment.classId, leftAt: null }, select: { id: true } }),
+    ]);
+    return !!link && !!enrolled;
+  }
+
   async submit(data: { assignmentId: number; studentId: number; fileUrl: string; fileName?: string; fileSize?: number }) {
     const assignment = await prisma.assignment.findUnique({ where: { assignmentId: data.assignmentId } });
     if (!assignment) throw Object.assign(new Error('Assignment not found'), { statusCode: 404 });

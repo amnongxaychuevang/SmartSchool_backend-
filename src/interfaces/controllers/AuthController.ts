@@ -47,9 +47,9 @@ const passwordResetUseCase = new PasswordResetUseCase(userRepository, passwordRe
 
 class AuthController {
   async login(req, res, next) {
-    const { phoneOrEmail, password } = req.body;
+    const { phoneOrEmail, password, rememberMe } = req.body;
     try {
-      const result = await loginUseCase.execute(phoneOrEmail, password, req.headers['user-agent']);
+      const result = await loginUseCase.execute(phoneOrEmail, password, req.headers['user-agent'], rememberMe !== false);
 
       auditLogRepository.log({
         userId: result.user.userId,

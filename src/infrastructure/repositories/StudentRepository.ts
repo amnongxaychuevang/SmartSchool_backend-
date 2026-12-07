@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import prisma from '../database/PrismaClient';
 import { currentEnrolmentWhere, getCurrentAcademicYear } from './AcademicYear';
 import { ADDRESS_INCLUDE, checkAddress } from './Address';
@@ -12,7 +13,7 @@ class StudentRepository {
     return {
       ...(status ? { status } : {}),
       ...(gender ? { gender } : {}),
-      ...(classId
+      ...(parseInt(classId) > 0
         ? { classStudents: { some: { classId: parseInt(classId), ...(await currentEnrolmentWhere()) } } }
         : {}),
       ...(search
@@ -21,6 +22,8 @@ class StudentRepository {
               { fullNameEn: { contains: search } },
               { fullNameLo: { contains: search } },
               { studentCode: { contains: search } },
+              // A scanned card finds its student (exact UID only, so partial typing reveals no cards).
+              { cards: { some: { cardUid: search } } },
             ],
           }
         : {}),
@@ -103,7 +106,7 @@ class StudentRepository {
         const studentId = await prisma.$transaction(async (tx) => {
           await checkAddress(tx, student);
           const studentCode = await nextStudentCode(tx);
-          const created = await tx.student.create({ data: { ...student, studentCode, status: 'active' } });
+          const created = await tx.student.create({ data: { ...student, studentCode, status: 'active' } as Prisma.StudentUncheckedCreateInput });
           if (classId) await setCurrentClass(tx, created.studentId, classId);
           if (parents) await setParents(tx, created.studentId, parents);
 

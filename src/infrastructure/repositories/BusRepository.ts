@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import prisma from '../database/PrismaClient';
+import { startOfSchoolDay, schoolDateValue, addDays } from '../../domain/schoolTime';
 import dispatcher from '../notifications/NotificationDispatcher';
 
 export class BusRepository {
@@ -150,8 +152,10 @@ export class BusRepository {
             fullNameLo: true,
             photoUrl: true,
             cards: { where: { status: 'active' }, select: { cardUid: true } },
+            // The class the student is in now (not one they have left).
             classStudents: {
-              select: { class: { select: { classNameEn: true, classNameLo: true } } },
+              where: { leftAt: null },
+              select: { class: { select: { classId: true, classNameEn: true, classNameLo: true } } },
             },
           },
         },
@@ -200,7 +204,9 @@ export class BusRepository {
 
   // ─── Smart Card Tap on Bus ─────────────────────────────
   async scanBusCard(params: {
-    cardUid: string;
+    /** The tapped card, or studentId when the driver ticks a child who has no card. */
+    cardUid?: string;
+    studentId?: number;
     vehicleId?: number;
     logType?: 'board' | 'alight';
     direction?: 'to_school' | 'to_home';
@@ -208,29 +214,39 @@ export class BusRepository {
     scannedBy?: number;
   }) {
     const { cardUid, vehicleId, location, scannedBy } = params;
-    const card = await prisma.card.findUnique({
-      where: { cardUid },
-      include: {
-        student: {
-          include: {
-            busStudent: {
-              include: { route: true, vehicle: true },
-            },
-          },
-        },
-      },
-    });
+    const studentInclude = { busStudent: { include: { route: true, vehicle: true } } } as const;
 
-    if (!card) {
-      throw Object.assign(new Error('Card not found'), { statusCode: 404 });
-    }
-    if (card.status !== 'active') {
-      throw Object.assign(new Error(`Card is ${card.status}`), { statusCode: 409 });
+    let card: { cardId: number } | null = null;
+    let student;
+    if (cardUid) {
+      const found = await prisma.card.findUnique({ where: { cardUid }, include: { student: { include: studentInclude } } });
+      if (!found) {
+        throw Object.assign(new Error('Card not found'), { statusCode: 404 });
+      }
+      if (found.status !== 'active') {
+        throw Object.assign(new Error(`Card is ${found.status}`), { statusCode: 409 });
+      }
+      card = found;
+      student = found.student;
+    } else {
+      student = await prisma.student.findUnique({ where: { studentId: params.studentId }, include: studentInclude });
+      if (!student) {
+        throw Object.assign(new Error('Student not found'), { statusCode: 404 });
+      }
     }
 
-    const student = card.student;
-    const resolvedVehicleId = vehicleId || student.busStudent?.vehicleId;
-    const resolvedRouteId = student.busStudent?.routeId;
+    // Only students registered for the bus may ride: otherwise parents would get
+    // "boarded" alerts for a child the school never put on a route.
+    const assignment = student.busStudent;
+    if (!assignment || !assignment.isActive) {
+      throw Object.assign(new Error('Student is not registered for the school bus'), { statusCode: 422 });
+    }
+    // The bus this student normally rides: their own vehicle, else their route's.
+    const ownVehicleId = assignment.vehicleId ?? assignment.route?.vehicleId ?? null;
+    const resolvedVehicleId = vehicleId || ownVehicleId || undefined;
+    const resolvedRouteId = assignment.routeId;
+    // Recorded, but flagged so the driver sees a rider who belongs to another bus.
+    const offRoute = !!vehicleId && !!ownVehicleId && vehicleId !== ownVehicleId;
 
     // Determine direction and logType if not explicitly passed
     const now = new Date();
@@ -258,12 +274,17 @@ export class BusRepository {
     const busLog = await prisma.busLog.create({
       data: {
         studentId: student.studentId,
-        cardId: card.cardId,
+        cardId: card?.cardId ?? null,
         vehicleId: resolvedVehicleId,
         routeId: resolvedRouteId,
         logType,
         direction,
-        location: location || (logType === 'board' ? 'Pickup Point' : 'School/Home Dropoff'),
+        // Without a reported place: the student's own stop on the home end of the trip
+        // (boarding on the way to school, alighting on the way home); the school end has none.
+        location: location
+          || (direction === 'to_school' && logType === 'board' ? assignment.pickupStop : null)
+          || (direction === 'to_home' && logType === 'alight' ? assignment.dropoffStop : null)
+          || null,
         scannedBy,
       },
       include: {
@@ -284,13 +305,13 @@ export class BusRepository {
     if (logType === 'board') {
       const dirTextEn = direction === 'to_school' ? 'heading to school' : 'heading home';
       const dirTextLo = direction === 'to_school' ? 'ກຳລັງເດີນທາງມາໂຮງຮຽນ' : 'ກຳລັງເດີນທາງກັບບ້ານ';
-      msgEn = `🚌 School Bus Alert: ${student.fullNameEn} boarded the school bus${vehicleInfoEn} at ${timeStr}, ${dirTextEn}.`;
-      msgLo = `🚌 ແຈ້ງເຕືອນລົດຮັບສົ່ງ: ນ້ອງ ${student.fullNameLo} ໄດ້ຂຶ້ນລົດຮັບສົ່ງ${vehicleInfo} ເວລາ ${timeStr}, ${dirTextLo}.`;
+      msgEn = `School Bus Alert: ${student.fullNameEn} boarded the school bus${vehicleInfoEn} at ${timeStr}, ${dirTextEn}.`;
+      msgLo = `ແຈ້ງເຕືອນລົດຮັບສົ່ງ: ນ້ອງ ${student.fullNameLo} ໄດ້ຂຶ້ນລົດຮັບສົ່ງ${vehicleInfo} ເວລາ ${timeStr}, ${dirTextLo}.`;
     } else {
       const dirTextEn = direction === 'to_school' ? 'arrived at school' : 'arrived at home/stop';
       const dirTextLo = direction === 'to_school' ? 'ຮອດໂຮງຮຽນແລ້ວ' : 'ຮອດຈຸດສົ່ງ/ບ້ານແລ້ວ';
-      msgEn = `🚌 School Bus Alert: ${student.fullNameEn} alighted the school bus${vehicleInfoEn} at ${timeStr} (${dirTextEn}).`;
-      msgLo = `🚌 ແຈ້ງເຕືອນລົດຮັບສົ່ງ: ນ້ອງ ${student.fullNameLo} ໄດ້ລົງລົດຮັບສົ່ງ${vehicleInfo} ເວລາ ${timeStr} (${dirTextLo}).`;
+      msgEn = `School Bus Alert: ${student.fullNameEn} alighted the school bus${vehicleInfoEn} at ${timeStr} (${dirTextEn}).`;
+      msgLo = `ແຈ້ງເຕືອນລົດຮັບສົ່ງ: ນ້ອງ ${student.fullNameLo} ໄດ້ລົງລົດຮັບສົ່ງ${vehicleInfo} ເວລາ ${timeStr} (${dirTextLo}).`;
     }
 
     dispatcher.notifyParents(
@@ -300,10 +321,94 @@ export class BusRepository {
       msgLo
     ).catch((err) => console.error('[Bus] Parent notification error:', err));
 
-    return busLog;
+    return { ...busLog, offRoute };
   }
 
   // ─── Logs & Live Manifest ──────────────────────────────
+  /**
+   * One row per trip: a student's boarding and alighting on one school day in one
+   * direction, newest first. Dates are on the school's clock (UTC+7).
+   */
+  async listTrips(query: { date?: string; search?: string; page?: number; limit?: number }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const conds: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+    if (query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)) {
+      conds.push(Prisma.sql`DATE(DATE_ADD(l.log_time, INTERVAL 7 HOUR)) = ${query.date}`);
+    }
+    const search = query.search?.trim();
+    if (search) {
+      const like = `%${search}%`;
+      conds.push(Prisma.sql`(s.full_name_lo LIKE ${like} OR s.full_name_en LIKE ${like} OR s.student_code LIKE ${like})`);
+    }
+    const where = Prisma.join(conds, ' AND ');
+
+    const [groups, countRows] = await Promise.all([
+      prisma.$queryRaw<{ studentId: number; tripDate: string; direction: string; boardTime: Date | null; alightTime: Date | null }[]>`
+        SELECT l.student_id AS studentId,
+               DATE_FORMAT(DATE_ADD(l.log_time, INTERVAL 7 HOUR), '%Y-%m-%d') AS tripDate,
+               l.direction AS direction,
+               MIN(CASE WHEN l.log_type = 'board' THEN l.log_time END) AS boardTime,
+               MAX(CASE WHEN l.log_type = 'alight' THEN l.log_time END) AS alightTime,
+               MAX(l.log_time) AS lastTime
+        FROM bus_logs l JOIN students s ON s.student_id = l.student_id
+        WHERE ${where}
+        GROUP BY l.student_id, tripDate, l.direction
+        ORDER BY lastTime DESC
+        LIMIT ${limit} OFFSET ${skip}`,
+      prisma.$queryRaw<{ total: bigint }[]>`
+        SELECT COUNT(*) AS total FROM (
+          SELECT 1 FROM bus_logs l JOIN students s ON s.student_id = l.student_id
+          WHERE ${where}
+          GROUP BY l.student_id, DATE(DATE_ADD(l.log_time, INTERVAL 7 HOUR)), l.direction
+        ) t`,
+    ]);
+    const total = Number(countRows[0]?.total ?? 0);
+
+    // The scans behind each trip, for the bus and the place of each tap.
+    const times = groups.flatMap((g) => [g.boardTime, g.alightTime]).filter((t): t is Date => !!t);
+    const [students, scans] = await Promise.all([
+      prisma.student.findMany({
+        where: { studentId: { in: [...new Set(groups.map((g) => Number(g.studentId)))] } },
+        select: {
+          studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true,
+          classStudents: { where: { leftAt: null }, select: { class: { select: { classNameEn: true, classNameLo: true } } } },
+        },
+      }),
+      times.length
+        ? prisma.busLog.findMany({
+            where: { studentId: { in: groups.map((g) => Number(g.studentId)) }, logTime: { in: times } },
+            select: { studentId: true, logTime: true, location: true, vehicle: { select: { plateNumber: true } }, route: { select: { routeNameEn: true, routeNameLo: true, stops: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+    const studentById = new Map(students.map((st) => [st.studentId, st]));
+    const scanAt = (studentId: number, time: Date | null) =>
+      time ? scans.find((sc) => sc.studentId === studentId && sc.logTime.getTime() === new Date(time).getTime()) ?? null : null;
+
+    const trips = groups.map((g) => {
+      const studentId = Number(g.studentId);
+      const board = scanAt(studentId, g.boardTime);
+      const alight = scanAt(studentId, g.alightTime);
+      return {
+        studentId,
+        student: studentById.get(studentId) ?? null,
+        date: g.tripDate,
+        direction: g.direction,
+        vehicle: (board ?? alight)?.vehicle ?? null,
+        route: (board ?? alight)?.route ?? null,
+        boardTime: g.boardTime,
+        boardLocation: board?.location ?? null,
+        alightTime: g.alightTime,
+        alightLocation: alight?.location ?? null,
+      };
+    });
+
+    return { trips, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  }
+
   async listLogs(query: {
     vehicleId?: number;
     studentId?: number;
@@ -320,9 +425,9 @@ export class BusRepository {
     if (query.studentId) where.studentId = query.studentId;
 
     if (query.date) {
-      const start = new Date(`${query.date}T00:00:00.000Z`);
-      const end = new Date(`${query.date}T23:59:59.999Z`);
-      where.logTime = { gte: start, lte: end };
+      // The school day in Vientiane time: a 6 a.m. pick-up belongs to that day, not the one before.
+      const start = startOfSchoolDay(schoolDateValue(query.date));
+      where.logTime = { gte: start, lt: addDays(start, 1) };
     }
 
     const [total, logs] = await Promise.all([

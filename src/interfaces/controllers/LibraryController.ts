@@ -1,9 +1,21 @@
 import libraryRepository from '../../infrastructure/repositories/LibraryRepository';
+import { saveBookCover, removePhoto } from '../../infrastructure/storage/PhotoStorage';
 
 class LibraryController {
   // Categories
   async listCategories(req: any, res: any, next: any) {
     try {
+      const { search, page, limit } = req.query;
+      // With ?page= : one page (categories tab); without: the full list (pickers and filters).
+      if (page) {
+        const result = await libraryRepository.listCategoriesPage({
+          search: typeof search === 'string' ? search : undefined,
+          page: Number(page) || 1,
+          limit: Number(limit) || undefined,
+        });
+        res.json({ success: true, data: result });
+        return;
+      }
       const categories = await libraryRepository.listCategories();
       res.json({ success: true, data: { categories } });
     } catch (error) {
@@ -87,10 +99,41 @@ class LibraryController {
     }
   }
 
+  // POST /library/books/:id/cover (multipart "cover") — replaces the cover image.
+  async uploadCover(req: any, res: any, next: any) {
+    try {
+      if (!req.file) throw Object.assign(new Error('No image uploaded'), { statusCode: 400 });
+      const url = await saveBookCover(req.file.buffer);
+      try {
+        const { book, previousUrl } = await libraryRepository.setCover(Number(req.params.id), url);
+        removePhoto(previousUrl).catch(() => {});
+        res.json({ success: true, data: { book } });
+      } catch (err) {
+        removePhoto(url).catch(() => {});
+        throw err;
+      }
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // DELETE /library/books/:id/cover
+  async deleteCover(req: any, res: any, next: any) {
+    try {
+      const { book, previousUrl } = await libraryRepository.setCover(Number(req.params.id), null);
+      removePhoto(previousUrl).catch(() => {});
+      res.json({ success: true, data: { book } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async deleteBook(req: any, res: any, next: any) {
     try {
       const { id } = req.params;
+      const book = await libraryRepository.getBook(Number(id)).catch(() => null);
       await libraryRepository.deleteBook(Number(id));
+      removePhoto((book as any)?.coverUrl).catch(() => {});
       res.json({ success: true });
     } catch (error) {
       next(error);
@@ -137,7 +180,7 @@ class LibraryController {
         studentId: studentId ? Number(studentId) : undefined,
         bookId: bookId ? Number(bookId) : undefined,
         status,
-        search,
+        search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
         page: page ? Number(page) : undefined,
         limit: limit ? Number(limit) : undefined,
       });

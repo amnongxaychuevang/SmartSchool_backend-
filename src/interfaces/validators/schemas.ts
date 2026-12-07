@@ -3,11 +3,14 @@ import { BLOOD_TYPES } from "../../domain/bloodTypes";
 import { ALL_PERMISSIONS } from "../../domain/permissions";
 import { LAO_PHONE_PATTERN, normalizeLaoPhone } from "../../domain/phone";
 import { ATTENDANCE_SCAN_LIMITS } from "../../domain/attendanceScan";
+import { MODULE_KEYS } from "../../domain/modules";
 
 // ─── Auth ───────────────────────────────────────────────
 export const loginSchema = z.object({
   phoneOrEmail: z.string().min(1, "Phone number or email is required"),
   password: z.string().min(1, "Password is required"),
+  // Omitted by older clients: treated as "remember me" (the previous behaviour).
+  rememberMe: z.boolean().optional(),
 });
 
 export const refreshTokenSchema = z.object({
@@ -78,11 +81,20 @@ export const shopPayoutLedgerQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 366, { message: 'Choose up to a year', path: ['to'] });
+export const posTodaySalesQuerySchema = z.object({
+  shopId: z.coerce.number().int().positive().optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
 export const shopStatementQuerySchema = z.object({
   from: isoDate,
   to: isoDate,
   shopId: z.coerce.number().int().positive().optional(),
-}).refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 92, { message: 'Choose up to 3 months', path: ['to'] });
+  search: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(15),
+}).refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 366, { message: 'Choose up to a year', path: ['to'] });
 
 export const dismissalListQuerySchema = z.object({
   from: isoDate,
@@ -731,6 +743,12 @@ export const settingsSaveSchema = z
         message: "Lunch break must fall inside the school day", path: ["lunchEnd"],
       })
       .optional(),
+    // Optional modules on/off (see domain/modules). Only known modules; a missing one stays on.
+    modules: z
+      .object(Object.fromEntries(MODULE_KEYS.map((k) => [k, z.boolean()])) as Record<(typeof MODULE_KEYS)[number], z.ZodBoolean>)
+      .partial()
+      .strict()
+      .optional(),
     // The school account parents transfer top-ups to (shown in the parent portal).
     paymentInfo: z
       .object({
@@ -879,7 +897,15 @@ export const busRouteSchema = z.object({
   routeNameLo: z.string().min(1).max(100),
   vehicleId: z.coerce.number().int().positive().nullable().optional(),
   description: z.string().optional(),
-  stops: z.any().optional(),
+  // Ordered stops of the route; each student's pickup / drop-off is one of these.
+  stops: z.array(z.object({
+    nameLo: z.string().trim().min(1).max(150),
+    nameEn: z.string().trim().max(150).optional().default(''),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal('')),
+    // Where the stop is, pinned on the map in the route form; drawn on the live maps.
+    lat: z.number().min(-90).max(90).nullable().optional(),
+    lng: z.number().min(-180).max(180).nullable().optional(),
+  })).max(50).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -892,12 +918,14 @@ export const busStudentAssignSchema = z.object({
 });
 
 export const busScanSchema = z.object({
-  cardUid: z.string().min(1),
+  cardUid: z.string().min(1).optional(),
+  // A child without a card is ticked by the driver from the route list.
+  studentId: z.coerce.number().int().positive().optional(),
   vehicleId: z.coerce.number().int().positive().optional(),
   logType: z.enum(['board', 'alight']).optional(),
   direction: z.enum(['to_school', 'to_home']).optional(),
   location: z.string().max(150).optional(),
-});
+}).refine((b) => !!b.cardUid !== !!b.studentId, { message: 'Give either cardUid or studentId' });
 
 // ─── 16. Library ──────────────────────────────────────────
 export const bookCategorySchema = z.object({
@@ -921,8 +949,9 @@ export const bookCreateSchema = z.object({
 export const bookUpdateSchema = bookCreateSchema.partial();
 
 export const bookBorrowSchema = z.object({
-  cardUid: z.string().optional(),
-  studentId: z.coerce.number().int().positive().optional(),
+  // One of the two identifies the borrower; the other may be sent empty (null / '').
+  cardUid: z.string().trim().max(64).optional(),
+  studentId: z.coerce.number().int().positive().nullable().optional(),
   bookId: z.coerce.number().int().positive(),
   days: z.coerce.number().int().positive().optional(),
   notes: z.string().max(255).optional(),

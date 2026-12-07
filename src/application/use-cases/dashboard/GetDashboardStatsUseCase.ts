@@ -1,4 +1,5 @@
 import prisma from '../../../infrastructure/database/PrismaClient';
+import { getModules } from '../../../infrastructure/modules/ModuleSettings';
 import { startOfSchoolDay, addDays, schoolDateString, schoolDateValue } from '../../../domain/schoolTime';
 
 // Monday–Friday; a weekend is not a day of absence.
@@ -19,8 +20,15 @@ export const ATTENTION_PERMISSIONS = {
 type AttentionKey = keyof typeof ATTENTION_PERMISSIONS;
 export type AttentionItem = { key: AttentionKey; count: number; amount?: number };
 
+// Items whose page belongs to an optional module, left out while the school has it off.
+const ATTENTION_MODULES: Partial<Record<AttentionKey, 'wallet' | 'atRisk'>> = { topUps: 'wallet', highRisk: 'atRisk' };
+
 async function needsAttention(permissions: readonly string[]): Promise<AttentionItem[]> {
-  const allowed = (key: AttentionKey) => permissions.includes(ATTENTION_PERMISSIONS[key]);
+  const modules = await getModules();
+  const allowed = (key: AttentionKey) => {
+    const module = ATTENTION_MODULES[key];
+    return permissions.includes(ATTENTION_PERMISSIONS[key]) && (!module || modules[module]);
+  };
   const today = schoolDateValue(startOfSchoolDay());
 
   const loaders: Record<AttentionKey, () => Promise<AttentionItem>> = {

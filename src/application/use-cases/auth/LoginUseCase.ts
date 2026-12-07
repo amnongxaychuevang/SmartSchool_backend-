@@ -18,9 +18,10 @@ class LoginUseCase { userAdminRepository?: any;
    * @param {string} phoneOrEmail
    * @param {string} password
    * @param {string} [userAgent]
+   * @param {boolean} [rememberMe] false: a short session that ends when the browser closes
    * @returns {Promise<{token: string, refreshToken: string, user: Object}>}
    */
-  async execute(phoneOrEmail, password, userAgent?: string) {
+  async execute(phoneOrEmail, password, userAgent?: string, rememberMe = true) {
     if (!phoneOrEmail || !password) {
       throw new Error('Phone/Email and password are required');
     }
@@ -66,7 +67,7 @@ class LoginUseCase { userAdminRepository?: any;
       }
     );
 
-    const { rawToken: refreshToken } = await this.refreshTokenRepository.issue(user.userId, userAgent);
+    const { rawToken: refreshToken } = await this.refreshTokenRepository.issue(user.userId, userAgent, { persistent: rememberMe });
 
     // Side-effect: update last login (fire-and-forget)
     this.userRepository.update(user.userId, { lastLogin: new Date() })
@@ -75,6 +76,7 @@ class LoginUseCase { userAdminRepository?: any;
     return {
       token,
       refreshToken,
+      rememberMe,
       user: {
         userId: user.userId,
         fullNameEn: user.fullNameEn,

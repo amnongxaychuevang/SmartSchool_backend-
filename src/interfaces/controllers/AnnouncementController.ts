@@ -1,13 +1,13 @@
-import announcementRepository from '../../infrastructure/repositories/AnnouncementRepository';
+import announcementRepository, { visibleTo } from '../../infrastructure/repositories/AnnouncementRepository';
 
 class AnnouncementController {
   async list(req, res, next) {
     try {
-      const page = parseInt(req.query.page) || 1;
-      const limit = parseInt(req.query.limit) || 10;
-      const search = req.query.search || '';
+      const page = Math.max(1, parseInt(req.query.page) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
+      const search = typeof req.query.search === 'string' ? req.query.search : '';
 
-      const result = await announcementRepository.findAll({ page, limit, search });
+      const result = await announcementRepository.findAll({ page, limit, search, visibleTo: await visibleTo(req.user) });
       res.json({ success: true, data: result.data, meta: result.meta });
     } catch (error) {
       next(error);
@@ -16,7 +16,7 @@ class AnnouncementController {
 
   async get(req, res, next) {
     try {
-      const announcement = await announcementRepository.findById(req.params.id);
+      const announcement = await announcementRepository.findById(req.params.id, await visibleTo(req.user));
       if (!announcement) {
         return res.status(404).json({ success: false, message: 'Announcement not found' });
       }

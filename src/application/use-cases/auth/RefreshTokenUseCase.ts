@@ -31,7 +31,13 @@ class RefreshTokenUseCase { userRepository: any; refreshTokenRepository: any;
     // client already rotated it, this lookup will simply fail on the next
     // attempt (findValid won't match a revoked hash).
     await this.refreshTokenRepository.revokeByRawToken(rawRefreshToken);
-    const { rawToken: refreshToken } = await this.refreshTokenRepository.issue(user.userId, userAgent);
+    // A "remember me" session slides on (30 more days); a short one keeps its original end.
+    const persistent = record.persistent !== false;
+    const { rawToken: refreshToken } = await this.refreshTokenRepository.issue(
+      user.userId,
+      userAgent,
+      persistent ? { persistent } : { persistent, expiresAt: record.expiresAt },
+    );
 
     const token = jwt.sign(
       { userId: user.userId, role: user.role, langPref: user.langPref },
@@ -42,6 +48,7 @@ class RefreshTokenUseCase { userRepository: any; refreshTokenRepository: any;
     return {
       token,
       refreshToken,
+      rememberMe: persistent,
       user: {
         userId: user.userId,
         fullNameEn: user.fullNameEn,

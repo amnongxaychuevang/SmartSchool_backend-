@@ -58,6 +58,25 @@ async function saveReadableImage(buffer: Buffer, folder: string): Promise<string
   return `${UPLOAD_URL_PREFIX}/${folder}/${fileName}`;
 }
 
+/** A book cover: portrait 3:4 (300×400) WebP, cropped to fill; EXIF stripped. */
+export async function saveBookCover(buffer: Buffer): Promise<string> {
+  let output: Buffer;
+  try {
+    output = await sharp(buffer)
+      .rotate()
+      .resize(300, 400, { fit: 'cover', position: 'centre' })
+      .webp({ quality: 82 })
+      .toBuffer();
+  } catch {
+    throw httpError('The file is not a valid image', 400);
+  }
+  const dir = path.join(UPLOAD_ROOT, 'books');
+  await fs.mkdir(dir, { recursive: true });
+  const fileName = `${randomUUID()}.webp`;
+  await fs.writeFile(path.join(dir, fileName), output);
+  return `${UPLOAD_URL_PREFIX}/books/${fileName}`;
+}
+
 export const saveSlip = (buffer: Buffer) => saveReadableImage(buffer, 'slips');
 export const savePaymentQr = (buffer: Buffer) => saveReadableImage(buffer, 'payment');
 

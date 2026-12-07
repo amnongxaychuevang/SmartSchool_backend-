@@ -79,19 +79,12 @@ class AssignmentController {
       const assignmentId = Number(req.params.id);
       const studentId = Number(req.body.studentId);
       if (!studentId) throw Object.assign(new Error('Student ID is required'), { statusCode: 400 });
-
-      let fileUrl = req.body.fileUrl;
-      let fileName = req.body.fileName;
-      let fileSize = req.body.fileSize ? Number(req.body.fileSize) : undefined;
-
-      if (req.file) {
-        const saved = await saveAssignmentFile(req.file.buffer, req.file.originalname);
-        fileUrl = saved.url;
-        fileName = saved.fileName;
-        fileSize = saved.fileSize;
+      if (!(await assignmentRepository.parentMaySubmit(req.user.userId, studentId, assignmentId))) {
+        throw Object.assign(new Error('Assignment not found'), { statusCode: 404 });
       }
-
-      if (!fileUrl) throw Object.assign(new Error('Please upload an assignment file'), { statusCode: 400 });
+      // The file is the one uploaded with this request; a link in the body is not accepted.
+      if (!req.file) throw Object.assign(new Error('Please upload an assignment file'), { statusCode: 400 });
+      const { url: fileUrl, fileName, fileSize } = await saveAssignmentFile(req.file.buffer, req.file.originalname);
 
       const submission = await assignmentRepository.submit({
         assignmentId,

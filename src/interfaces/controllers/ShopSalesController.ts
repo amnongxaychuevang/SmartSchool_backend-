@@ -113,23 +113,36 @@ class ShopSalesController {
     }
   }
 
-  // GET /pos/sales/today?shopId= — today's sales at the shop (the POS history).
+  // GET /pos/sales/today?shopId=&before=&limit= — today's sales at the shop (the POS history),
+  // a page at a time; the totals always cover the whole day.
   async today(req, res, next) {
     try {
       const shopId = await readableShop(req);
-      const sales = await shopSalesRepository.todaySales(shopId);
-      const kept = sales.filter((s) => !s.refunded);
-      res.json({ success: true, data: { shopId, sales, totals: { saleCount: kept.length, netAmount: kept.reduce((s, x) => s + x.amount, 0) } } });
+      const before = req.query.before ? Number(req.query.before) : undefined;
+      const limit = req.query.limit ? Number(req.query.limit) : undefined;
+      const [page, totals] = await Promise.all([
+        shopSalesRepository.todaySales(shopId, { before, limit }),
+        shopSalesRepository.todayTotals(shopId),
+      ]);
+      res.json({ success: true, data: { shopId, ...page, totals } });
     } catch (error) {
       next(error);
     }
   }
 
-  // GET /pos/sales/statement?from=&to=&shopId= — the shop's days: sales and payouts.
+  // GET /pos/sales/statement?from=&to=&shopId=&search=&page=&limit= — the shop's days: sales and payouts.
   async statement(req, res, next) {
     try {
-      const shopId = await readableShop(req);
-      res.json({ success: true, data: { shopId, ...(await shopSalesRepository.shopStatement(shopId, req.query.from, req.query.to)) } });
+      // A bound seller sees only their shop; other staff may leave the shop out to see every shop.
+      const bound = await posRepository.boundShopId(req.user.userId);
+      const asked = Number(req.query.shopId);
+      const shopId = bound ?? (Number.isInteger(asked) && asked > 0 ? asked : undefined);
+      // validate() checks the query but does not replace it, so convert here.
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 15));
+      const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+      const statement = await shopSalesRepository.shopStatement(shopId, req.query.from, req.query.to, { search, page, limit });
+      res.json({ success: true, data: { shopId: shopId ?? null, ...statement } });
     } catch (error) {
       next(error);
     }

@@ -286,19 +286,29 @@ export class SchoolReportRepository {
     const summerWhere: any = { paymentStatus: { in: ['paid', 'partial'] }, paidAmount: { gt: 0 } };
 
     if (startDate || endDate) {
-      const gte = startDate ? new Date(startDate) : undefined;
-      const lte = endDate ? new Date(endDate) : undefined;
-      feeWhere.paidAt = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
-      rentalWhere.paidAt = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
-      payrollWhere.approvedAt = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
-      expenseWhere.expenseDate = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
-      summerWhere.paidAt = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
+      // Payment times are instants: the range runs from 00:00 of the first day to the end
+      // of the last day, Vientiane time (not UTC midnight, which is 07:00 there).
+      const from = startDate ? startOfSchoolDay(schoolDateValue(startDate)) : undefined;
+      const until = endDate ? addDays(startOfSchoolDay(schoolDateValue(endDate)), 1) : undefined;
+      const paidRange = { ...(from ? { gte: from } : {}), ...(until ? { lt: until } : {}) };
+      // Date-only columns hold the calendar day as UTC midnight: compare day to day.
+      const gte = startDate ? schoolDateValue(startDate) : undefined;
+      const lte = endDate ? schoolDateValue(endDate) : undefined;
+      const dayRange = { ...(gte ? { gte } : {}), ...(lte ? { lte } : {}) };
+      feeWhere.paidAt = paidRange;
+      rentalWhere.paidAt = paidRange;
+      summerWhere.paidAt = paidRange;
+      // A payroll period counts in the range its month starts in.
+      payrollWhere.startDate = dayRange;
+      expenseWhere.expenseDate = dayRange;
     }
 
     if (academicYear) {
       feeWhere.invoice = { feeStructure: { academicYear } };
       rentalWhere.academicYear = academicYear;
-      payrollWhere.academicYear = academicYear;
+      // Payroll has no year of its own: its months "YYYY-MM" from September to August.
+      const startYear = Number(academicYear.slice(0, 4));
+      if (startYear) payrollWhere.periodMonth = { gte: `${startYear}-09`, lte: `${startYear + 1}-08` };
       expenseWhere.academicYear = academicYear;
       summerWhere.academicYear = academicYear;
     }
@@ -332,8 +342,12 @@ export class SchoolReportRepository {
             select: {
               netSalary: true,
               baseSalary: true,
-              totalAllowances: true,
-              totalDeductions: true,
+              teachingAllowance: true,
+              attendanceBonus: true,
+              otherAllowance: true,
+              absenceDeduction: true,
+              taxDeduction: true,
+              otherDeduction: true,
             },
           },
         },
@@ -394,8 +408,8 @@ export class SchoolReportRepository {
       for (const item of period.items) {
         totalPayrollExpense += num(item.netSalary);
         totalBaseSalary += num(item.baseSalary);
-        totalAllowances += num(item.totalAllowances);
-        totalDeductions += num(item.totalDeductions);
+        totalAllowances += num(item.teachingAllowance) + num(item.attendanceBonus) + num(item.otherAllowance);
+        totalDeductions += num(item.absenceDeduction) + num(item.taxDeduction) + num(item.otherDeduction);
         totalPayrollCount++;
       }
     }
@@ -436,6 +450,7 @@ export class SchoolReportRepository {
         totalStudentFees,
         totalShopRentals,
         totalSummerFees,
+        summerPaymentsCount: summerRegs.length,
         totalPayrollExpense,
         totalGeneralExpense,
       },

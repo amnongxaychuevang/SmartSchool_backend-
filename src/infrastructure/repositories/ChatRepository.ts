@@ -20,7 +20,7 @@ export class ChatRepository {
             fullNameEn: true,
             fullNameLo: true,
             avatarUrl: true,
-            role: { select: { roleName: true } },
+            role: { select: { code: true } },
           },
         },
         parent: {
@@ -29,7 +29,7 @@ export class ChatRepository {
             fullNameEn: true,
             fullNameLo: true,
             avatarUrl: true,
-            role: { select: { roleName: true } },
+            role: { select: { code: true } },
           },
         },
         student: {
@@ -193,155 +193,37 @@ export class ChatRepository {
     });
   }
 
+  /** The conversation, only when this user is its teacher or parent (otherwise null). */
+  async findForMember(conversationId: number, userId: number) {
+    return prisma.chatConversation.findFirst({
+      where: { conversationId, OR: [{ teacherId: userId }, { parentId: userId }] },
+      select: { conversationId: true, teacherId: true, parentId: true, studentId: true },
+    });
+  }
+
   /**
-   * Get eligible contacts for teacher or parent
+   * Who this user may message. A parent: the homeroom and subject teachers of their
+   * children's current classes. A teacher: the parents of the students in the classes they
+   * lead or teach. Nobody else, so a conversation always has a real school link.
    */
-  async getAvailableContacts(userId: number, roleName: string) {
-    if (roleName === 'Parent' || roleName === 'parent') {
-      // Find students linked to this parent
-      const parentUser = await prisma.user.findUnique({
-        where: { userId },
-        include: {
-          parent: {
-            include: {
-              parentStudents: {
-                include: {
-                  student: {
-                    include: {
-                      classStudents: {
-                        where: { status: 'active' },
-                        include: {
-                          class: {
-                            include: {
-                              homeroomTeacher: {
-                                select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true },
-                              },
-                              classSubjects: {
-                                include: {
-                                  teacher: {
-                                    select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true },
-                                  },
-                                  subject: { select: { subjectNameEn: true, subjectNameLo: true } },
-                                },
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      });
+  async getAvailableContacts(userId: number, portal: 'teacher' | 'parent') {
+    const person = { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } as const;
+    const currentClasses = { where: { leftAt: null } } as const;
 
-      const teachersMap = new Map<number, any>();
-
-      parentUser?.parent?.parentStudents.forEach((ps) => {
-        const student = ps.student;
-        ps.student.classStudents.forEach((cs) => {
-          const cls = cs.class;
-          // Homeroom teacher
-          if (cls.homeroomTeacher) {
-            teachersMap.set(cls.homeroomTeacher.userId, {
-              userId: cls.homeroomTeacher.userId,
-              fullNameEn: cls.homeroomTeacher.fullNameEn,
-              fullNameLo: cls.homeroomTeacher.fullNameLo,
-              avatarUrl: cls.homeroomTeacher.avatarUrl,
-              role: 'Homeroom Teacher',
-              studentId: student.studentId,
-              studentName: student.fullNameEn,
-            });
-          }
-          // Subject teachers
-          cls.classSubjects.forEach((sub) => {
-            if (sub.teacher && !teachersMap.has(sub.teacher.userId)) {
-              teachersMap.set(sub.teacher.userId, {
-                userId: sub.teacher.userId,
-                fullNameEn: sub.teacher.fullNameEn,
-                fullNameLo: sub.teacher.fullNameLo,
-                avatarUrl: sub.teacher.avatarUrl,
-                role: sub.subject ? `Subject: ${sub.subject.subjectNameEn}` : 'Teacher',
-                studentId: student.studentId,
-                studentName: student.fullNameEn,
-              });
-            }
-          });
-        });
-      });
-
-      // If no homeroom/subject teacher found, fallback to any teacher users
-      if (teachersMap.size === 0) {
-        const anyTeachers = await prisma.user.findMany({
-          where: { role: { roleName: { in: ['Teacher', 'teacher'] } }, userId: { not: userId } },
-          select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true },
-          take: 10,
-        });
-        for (const t of anyTeachers) {
-          teachersMap.set(t.userId, {
-            userId: t.userId,
-            fullNameEn: t.fullNameEn,
-            fullNameLo: t.fullNameLo,
-            avatarUrl: t.avatarUrl,
-            role: 'Teacher',
-          });
-        }
-      }
-
-      return Array.from(teachersMap.values());
-    } else {
-      // Teacher: Find parents of all students in classes they teach
-      const teacherUser = await prisma.user.findUnique({
-        where: { userId },
-        include: {
-          classes: {
-            include: {
+    if (portal === 'parent') {
+      const links = await prisma.parentStudent.findMany({
+        where: { parentUserId: userId },
+        select: {
+          student: {
+            select: {
+              studentId: true, fullNameEn: true, fullNameLo: true,
               classStudents: {
-                where: { status: 'active' },
-                include: {
-                  student: {
-                    include: {
-                      parentStudents: {
-                        include: {
-                          parent: {
-                            include: {
-                              user: {
-                                select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true },
-                              },
-                            },
-                          },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          taughtClassSubjects: {
-            include: {
-              class: {
-                include: {
-                  classStudents: {
-                    where: { status: 'active' },
-                    include: {
-                      student: {
-                        include: {
-                          parentStudents: {
-                            include: {
-                              parent: {
-                                include: {
-                                  user: {
-                                    select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true },
-                                  },
-                                },
-                              },
-                            },
-                          },
-                        },
-                      },
+                ...currentClasses,
+                select: {
+                  class: {
+                    select: {
+                      homeroomTeacher: { select: person },
+                      classSubjects: { select: { teacher: { select: person }, subject: { select: { subjectNameEn: true, subjectNameLo: true } } } },
                     },
                   },
                 },
@@ -350,54 +232,49 @@ export class ChatRepository {
           },
         },
       });
-
-      const parentsMap = new Map<number, any>();
-
-      const processClass = (cls: any) => {
-        cls.classStudents.forEach((cs: any) => {
-          const student = cs.student;
-          student.parentStudents.forEach((ps: any) => {
-            const pUser = ps.parent?.user;
-            if (pUser && !parentsMap.has(pUser.userId)) {
-              parentsMap.set(pUser.userId, {
-                userId: pUser.userId,
-                fullNameEn: pUser.fullNameEn,
-                fullNameLo: pUser.fullNameLo,
-                avatarUrl: pUser.avatarUrl,
-                role: 'Parent',
-                studentId: student.studentId,
-                studentName: student.fullNameEn,
-              });
+      const teachers = new Map<number, any>();
+      for (const { student } of links) {
+        const about = { studentId: student.studentId, studentName: student.fullNameEn, studentNameLo: student.fullNameLo };
+        for (const { class: cls } of student.classStudents) {
+          if (cls.homeroomTeacher) teachers.set(cls.homeroomTeacher.userId, { ...cls.homeroomTeacher, role: 'Homeroom Teacher', ...about });
+          for (const cs of cls.classSubjects) {
+            if (cs.teacher && !teachers.has(cs.teacher.userId)) {
+              teachers.set(cs.teacher.userId, { ...cs.teacher, role: cs.subject ? `Subject: ${cs.subject.subjectNameEn}` : 'Teacher', ...about });
             }
-          });
-        });
-      };
-
-      teacherUser?.classes.forEach(processClass);
-      teacherUser?.taughtClassSubjects.forEach((tcs) => {
-        if (tcs.class) processClass(tcs.class);
-      });
-
-      // If no student classes linked yet, fallback to any registered parents so demo always works!
-      if (parentsMap.size === 0) {
-        const anyParents = await prisma.user.findMany({
-          where: { role: { roleName: { in: ['Parent', 'parent'] } }, userId: { not: userId } },
-          select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true },
-          take: 10,
-        });
-        for (const p of anyParents) {
-          parentsMap.set(p.userId, {
-            userId: p.userId,
-            fullNameEn: p.fullNameEn,
-            fullNameLo: p.fullNameLo,
-            avatarUrl: p.avatarUrl,
-            role: 'Parent',
-          });
+          }
         }
       }
-
-      return Array.from(parentsMap.values());
+      return [...teachers.values()];
     }
+
+    // Teacher: classes they lead, plus classes where they teach a subject.
+    const classes = await prisma.class.findMany({
+      where: { OR: [{ homeroomTeacherId: userId }, { classSubjects: { some: { teacherId: userId } } }] },
+      select: {
+        classStudents: {
+          ...currentClasses,
+          select: {
+            student: {
+              select: {
+                studentId: true, fullNameEn: true, fullNameLo: true,
+                parentStudents: { select: { parent: { select: person } } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const parents = new Map<number, any>();
+    for (const cls of classes) {
+      for (const { student } of cls.classStudents) {
+        for (const { parent } of student.parentStudents) {
+          if (!parents.has(parent.userId)) {
+            parents.set(parent.userId, { ...parent, role: 'Parent', studentId: student.studentId, studentName: student.fullNameEn, studentNameLo: student.fullNameLo });
+          }
+        }
+      }
+    }
+    return [...parents.values()];
   }
 }
 

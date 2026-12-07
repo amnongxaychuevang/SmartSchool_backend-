@@ -4,6 +4,7 @@ import prisma from '../../infrastructure/database/PrismaClient';
 import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
 import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
 import { readAttendanceScanSettings } from '../../domain/attendanceScan';
+import { startOfSchoolDay, schoolDateValue, addDays } from '../../domain/schoolTime';
 
 const getAttendanceReport = new GetAttendanceReport();
 const notifyAbsence = new NotifyAbsence();
@@ -47,9 +48,10 @@ class ReportController {
     try {
       const { from, to } = req.query;
 
-      const now = new Date();
-      const dateFrom = from ? new Date(`${from}T00:00:00`) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const dateTo = to ? new Date(`${to}T23:59:59.999`) : new Date(dateFrom.getTime() + 86400000 - 1);
+      // Whole days on the school's clock (Vientiane), whatever time zone the server runs in.
+      const dateFrom = from ? startOfSchoolDay(schoolDateValue(String(from))) : startOfSchoolDay();
+      const lastDay = to ? startOfSchoolDay(schoolDateValue(String(to))) : dateFrom;
+      const dateTo = new Date(addDays(lastDay, 1).getTime() - 1);
 
       const rows = await prisma.walletTransaction.groupBy({
         by: ['shopId'],

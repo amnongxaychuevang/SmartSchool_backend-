@@ -164,32 +164,69 @@ class ShopSalesRepository {
     };
   }
 
-  /** One shop's days (sales + payout) for its seller's statement. */
-  async shopStatement(shopId: number, from: string, to: string) {
-    const [sales, payouts] = await Promise.all([this.salesByDay(from, to, shopId), this.payoutsBetween(from, to, shopId)]);
-    const dates = [...new Set([...sales.map((d) => d.date), ...payouts.map((p) => p.date)])].sort().reverse();
-    const days = dates.map((date) => {
-      const day = sales.find((d) => d.date === date);
-      const payout = payouts.find((p) => p.date === date) ?? null;
-      const netAmount = day?.netAmount ?? 0;
-      return { date, saleCount: day?.saleCount ?? 0, refundedCount: day?.refundedCount ?? 0, netAmount, payout, owed: owedFor(netAmount, payout?.amount) };
+  /**
+   * One row per shop and day (newest first); without a shop, every shop. `search` matches
+   * the shop's name, the payout's reference number or the date (YYYY-MM-DD or DD/MM/YYYY).
+   * Totals cover the whole range and shop (not narrowed by the search); `days` is one page of the matches.
+   */
+  async shopStatement(shopId: number | undefined, from: string, to: string, opts: { search?: string; page?: number; limit?: number } = {}) {
+    const page = opts.page ?? 1;
+    const limit = opts.limit ?? 15;
+    const [sales, payouts, shops] = await Promise.all([
+      this.salesByDay(from, to, shopId),
+      this.payoutsBetween(from, to, shopId),
+      prisma.shop.findMany({ where: shopId ? { shopId } : {}, select: { shopId: true, shopNameLo: true, shopNameEn: true } }),
+    ]);
+    const shopInfo = new Map<number, (typeof shops)[number]>(shops.map((s) => [s.shopId, s]));
+    const keyOf = (date: string, id: number) => `${date}|${id}`;
+    const keys = new Map<string, { date: string; shopId: number }>();
+    for (const x of [...sales, ...payouts]) keys.set(keyOf(x.date, x.shopId), { date: x.date, shopId: x.shopId });
+    const all = [...keys.values()]
+      .sort((a, b) => b.date.localeCompare(a.date) || a.shopId - b.shopId)
+      .map(({ date, shopId: id }) => {
+        const day = sales.find((d) => d.date === date && d.shopId === id);
+        const payout = payouts.find((p) => p.date === date && p.shopId === id) ?? null;
+        const netAmount = day?.netAmount ?? 0;
+        const shop = shopInfo.get(id);
+        return {
+          date, shopId: id, shopNameLo: shop?.shopNameLo ?? '', shopNameEn: shop?.shopNameEn ?? '',
+          saleCount: day?.saleCount ?? 0, refundedCount: day?.refundedCount ?? 0, netAmount, payout, owed: owedFor(netAmount, payout?.amount),
+        };
+      });
+    const q = (opts.search ?? '').toLowerCase();
+    const days = !q ? all : all.filter((d) => {
+      const [y, m, dd] = d.date.split('-');
+      return [d.shopNameLo, d.shopNameEn, d.payout?.referenceNo, d.date, `${dd}/${m}/${y}`]
+        .some((v) => !!v && v.toLowerCase().includes(q));
     });
     return {
-      from, to, days,
+      from, to,
+      days: days.slice((page - 1) * limit, page * limit),
+      total: days.length,
+      page,
+      limit,
       totals: {
-        netAmount: days.reduce((s, d) => s + d.netAmount, 0),
-        paid: days.reduce((s, d) => s + (d.payout?.amount ?? 0), 0),
-        owed: days.reduce((s, d) => s + Math.max(0, d.owed), 0),
+        netAmount: all.reduce((s, d) => s + d.netAmount, 0),
+        paid: all.reduce((s, d) => s + (d.payout?.amount ?? 0), 0),
+        owed: all.reduce((s, d) => s + Math.max(0, d.owed), 0),
       },
     };
   }
 
-  /** Today's card sales at one shop, newest first, with their lines (the POS history). */
-  async todaySales(shopId: number) {
+  /**
+   * Today's card sales at one shop, newest first, with their lines (the POS history), one
+   * page at a time: pass the last transactionId seen as `before` for the next page.
+   */
+  async todaySales(shopId: number, opts: { before?: number; limit?: number } = {}) {
+    const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
     const sales = await prisma.walletTransaction.findMany({
-      where: { transactionType: 'purchase', shopId, createdAt: { gte: startOfSchoolDay() } },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
+      where: {
+        transactionType: 'purchase', shopId, createdAt: { gte: startOfSchoolDay() },
+        ...(opts.before ? { transactionId: { lt: opts.before } } : {}),
+      },
+      // Ids grow with time, so this is newest first and a stable cursor.
+      orderBy: { transactionId: 'desc' },
+      take: limit + 1,
       select: {
         transactionId: true, amount: true, createdAt: true, processedBy: true,
         refund: { select: { transactionId: true } },
@@ -197,15 +234,29 @@ class ShopSalesRepository {
         wallet: { select: { student: { select: { fullNameLo: true, fullNameEn: true, studentCode: true } } } },
       },
     });
-    return sales.map((s) => ({
-      transactionId: s.transactionId,
-      amount: Number(s.amount),
-      createdAt: s.createdAt,
-      processedBy: s.processedBy,
-      refunded: !!s.refund,
-      student: s.wallet.student,
-      items: s.items,
-    }));
+    const page = sales.slice(0, limit);
+    return {
+      sales: page.map((s) => ({
+        transactionId: s.transactionId,
+        amount: Number(s.amount),
+        createdAt: s.createdAt,
+        processedBy: s.processedBy,
+        refunded: !!s.refund,
+        student: s.wallet.student,
+        items: s.items,
+      })),
+      nextCursor: sales.length > limit ? page[page.length - 1]!.transactionId : null,
+    };
+  }
+
+  /** Today's totals at one shop over every sale (not just a page): refunded sales left out. */
+  async todayTotals(shopId: number) {
+    const agg = await prisma.walletTransaction.aggregate({
+      where: { transactionType: 'purchase', shopId, createdAt: { gte: startOfSchoolDay() }, refund: { is: null } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
+    return { saleCount: agg._count._all, netAmount: Number(agg._sum.amount ?? 0) };
   }
 
   /** Records that the shop was paid for a day. The day's net sales are kept for reference. */

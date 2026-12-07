@@ -50,7 +50,19 @@ describe('RefreshTokenUseCase', () => {
     expect(result.refreshToken).toBe('new-refresh-token');
     // Rotation: the token that was just used must be revoked, and a new one issued.
     expect(repos.refreshTokenRepository.revokeByRawToken).toHaveBeenCalledWith('old-refresh-token');
-    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, undefined);
+    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, undefined, { persistent: true });
+    expect(result.rememberMe).toBe(true);
+  });
+
+  it('keeps a short ("remember me" off) session on its original end, never extending it', async () => {
+    const end = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    repos.refreshTokenRepository.findValid.mockResolvedValue({ userId: 1, persistent: false, expiresAt: end });
+    repos.userRepository.findById.mockResolvedValue(activeUser);
+
+    const result = await useCase.execute('old-refresh-token');
+
+    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, undefined, { persistent: false, expiresAt: end });
+    expect(result.rememberMe).toBe(false);
   });
 
   it('rejects a missing refresh token', async () => {

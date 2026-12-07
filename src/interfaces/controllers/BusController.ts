@@ -128,6 +128,21 @@ class BusController {
   }
 
   // Logs & Manifest
+  async listTrips(req: any, res: any, next: any) {
+    try {
+      const { date, search, page, limit } = req.query;
+      const result = await busRepository.listTrips({
+        date: typeof date === 'string' ? date : undefined,
+        search: typeof search === 'string' ? search.slice(0, 100) : undefined,
+        page: page ? Number(page) : undefined,
+        limit: limit ? Number(limit) : undefined,
+      });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async listLogs(req: any, res: any, next: any) {
     try {
       const { vehicleId, studentId, date, page, limit } = req.query;

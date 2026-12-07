@@ -1,5 +1,5 @@
 import prisma from '../database/PrismaClient';
-import { schoolDateValue, addDays } from '../../domain/schoolTime';
+import { schoolDateValue, schoolDateString, addDays } from '../../domain/schoolTime';
 import dispatcher from '../notifications/NotificationDispatcher';
 
 /** How many times one loan may be extended. */
@@ -8,22 +8,73 @@ const MAX_RENEWALS = 2;
 export class LibraryRepository {
   // ─── Categories ────────────────────────────────────────
   async listCategories() {
-    return prisma.bookCategory.findMany({
+    const categories = await prisma.bookCategory.findMany({
       orderBy: { nameEn: 'asc' },
       include: {
         _count: { select: { books: true } },
       },
     });
+    return this.withCopies(categories);
+  }
+
+  /** Adds totalCopies: the physical copies across a category's titles (_count.books counts titles). */
+  private async withCopies<T extends { categoryId: number }>(categories: T[]) {
+    if (!categories.length) return categories.map((c) => ({ ...c, totalCopies: 0 }));
+    const sums = await prisma.book.groupBy({
+      by: ['categoryId'],
+      where: { categoryId: { in: categories.map((c) => c.categoryId) } },
+      _sum: { totalCopies: true },
+    });
+    const copies = new Map(sums.map((s) => [s.categoryId, Number(s._sum.totalCopies) || 0]));
+    return categories.map((c) => ({ ...c, totalCopies: copies.get(c.categoryId) ?? 0 }));
+  }
+
+  /** One page of categories, optionally matching a Lao or English name. */
+  async listCategoriesPage(query: { search?: string; page?: number; limit?: number }) {
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const q = query.search?.trim();
+    const where = q ? { OR: [{ nameEn: { contains: q } }, { nameLo: { contains: q } }] } : {};
+    const [total, categories] = await Promise.all([
+      prisma.bookCategory.count({ where }),
+      prisma.bookCategory.findMany({
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { nameEn: 'asc' },
+        include: { _count: { select: { books: true } } },
+      }),
+    ]);
+    return { categories: await this.withCopies(categories), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+  }
+
+  /** Two categories may not share a Lao or an English name (compared case-insensitively by MySQL). */
+  private async assertNameFree(data: { nameEn?: string; nameLo?: string }, exceptId?: number) {
+    const names = [
+      ...(data.nameLo ? [{ nameLo: data.nameLo }] : []),
+      ...(data.nameEn ? [{ nameEn: data.nameEn }] : []),
+    ];
+    if (!names.length) return;
+    const taken = await prisma.bookCategory.findFirst({
+      where: { OR: names, ...(exceptId ? { NOT: { categoryId: exceptId } } : {}) },
+      select: { categoryId: true },
+    });
+    if (taken) throw Object.assign(new Error('A category with this name already exists'), { statusCode: 409 });
   }
 
   async createCategory(data: { nameEn: string; nameLo: string }) {
-    return prisma.bookCategory.create({
-      data,
-    });
+    const clean = { nameLo: data.nameLo.trim(), nameEn: data.nameEn.trim() };
+    await this.assertNameFree(clean);
+    return prisma.bookCategory.create({ data: clean });
   }
 
   async updateCategory(categoryId: number, data: { nameEn?: string; nameLo?: string }) {
-    return prisma.bookCategory.update({ where: { categoryId }, data });
+    const clean = {
+      ...(data.nameLo !== undefined ? { nameLo: data.nameLo.trim() } : {}),
+      ...(data.nameEn !== undefined ? { nameEn: data.nameEn.trim() } : {}),
+    };
+    await this.assertNameFree(clean, categoryId);
+    return prisma.bookCategory.update({ where: { categoryId }, data: clean });
   }
 
   // Books in a deleted category keep existing, uncategorised (onDelete: SetNull).
@@ -39,10 +90,10 @@ export class LibraryRepository {
       take: 50,
       include: { book: { select: { titleEn: true, titleLo: true, author: true, coverUrl: true } } },
     });
-    const now = new Date();
+    const today = schoolDateValue();
     return loans.map((l) => ({
       ...l,
-      status: !l.returnedDate && l.status !== 'lost' && l.dueDate < now ? 'overdue' : l.status,
+      status: !l.returnedDate && l.status !== 'lost' && l.dueDate < today ? 'overdue' : l.status,
     }));
   }
 
@@ -190,10 +241,21 @@ export class LibraryRepository {
     });
   }
 
+  /** Refused while copies are out: deleting would also delete their loan records (cascade). */
   async deleteBook(bookId: number) {
+    const open = await prisma.bookLoan.count({ where: { bookId, status: 'borrowed' } });
+    if (open) throw Object.assign(new Error(`${open} copies of this book are still on loan`), { statusCode: 409 });
     return prisma.book.delete({
       where: { bookId },
     });
+  }
+
+  /** Sets (or clears, with null) a book's cover; returns the old URL so its file can be removed. */
+  async setCover(bookId: number, coverUrl: string | null) {
+    const current = await prisma.book.findUnique({ where: { bookId }, select: { coverUrl: true } });
+    if (!current) throw Object.assign(new Error('Book not found'), { statusCode: 404 });
+    const book = await prisma.book.update({ where: { bookId }, data: { coverUrl }, include: { category: true } });
+    return { book, previousUrl: current.coverUrl };
   }
 
   // ─── Borrow / Checkout (Card Tap supported) ────────────
@@ -240,12 +302,21 @@ export class LibraryRepository {
       throw Object.assign(new Error('Student not found'), { statusCode: 404 });
     }
 
-    const loanDays = params.days ?? 14;
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + loanDays);
+    const loanDays = params.days ?? 5;
+    // Due at the end of a school-calendar day (the column is a date).
+    const dueDate = addDays(schoolDateValue(), loanDays);
 
-    const [loan] = await prisma.$transaction([
-      prisma.bookLoan.create({
+    // Take a copy and record the loan together: the decrement only succeeds while a copy
+    // is left, so two desks lending the last copy at once cannot both succeed.
+    const loan = await prisma.$transaction(async (tx) => {
+      const taken = await tx.book.updateMany({
+        where: { bookId: book.bookId, availableCopies: { gt: 0 } },
+        data: { availableCopies: { decrement: 1 } },
+      });
+      if (!taken.count) throw Object.assign(new Error('No copies available for borrowing'), { statusCode: 409 });
+      const left = await tx.book.findUniqueOrThrow({ where: { bookId: book.bookId }, select: { availableCopies: true } });
+      if (left.availableCopies === 0) await tx.book.update({ where: { bookId: book.bookId }, data: { status: 'out_of_stock' } });
+      return tx.bookLoan.create({
         data: {
           bookId: book.bookId,
           studentId: student.studentId,
@@ -253,26 +324,16 @@ export class LibraryRepository {
           dueDate,
           status: 'borrowed',
           processedBy: params.processedBy,
-          notes: params.notes,
+          notes: params.notes || null,
         },
-        include: {
-          book: true,
-          student: true,
-        },
-      }),
-      prisma.book.update({
-        where: { bookId: book.bookId },
-        data: {
-          availableCopies: { decrement: 1 },
-          status: book.availableCopies - 1 > 0 ? 'available' : 'out_of_stock',
-        },
-      }),
-    ]);
+        include: { book: true, student: true },
+      });
+    });
 
     // Notify parents
-    const dueStr = dueDate.toLocaleDateString('en-GB');
-    const msgEn = `📚 Library: ${student.fullNameEn} borrowed "${book.titleEn}". Due date: ${dueStr}.`;
-    const msgLo = `📚 ຫ້ອງສະໝຸດ: ນ້ອງ ${student.fullNameLo} ໄດ້ຢືມປຶ້ມ "${book.titleLo || book.titleEn}". ກຳນົດສົ່ງ: ${dueStr}.`;
+    const dueStr = schoolDateString(dueDate).split('-').reverse().join('/');
+    const msgEn = `Library: ${student.fullNameEn} borrowed "${book.titleEn}". Due date: ${dueStr}.`;
+    const msgLo = `ຫ້ອງສະໝຸດ: ນ້ອງ ${student.fullNameLo} ໄດ້ຢືມປຶ້ມ "${book.titleLo || book.titleEn}". ກຳນົດສົ່ງ: ${dueStr}.`;
 
     dispatcher.notifyParents(
       student.studentId,
@@ -361,7 +422,7 @@ export class LibraryRepository {
 
     if (query.status === 'overdue') {
       where.status = 'borrowed';
-      where.dueDate = { lt: new Date() };
+      where.dueDate = { lt: schoolDateValue() };
     } else if (query.status) {
       where.status = query.status;
     }
@@ -391,6 +452,7 @@ export class LibraryRepository {
               studentCode: true,
               fullNameEn: true,
               fullNameLo: true,
+              photoUrl: true,
               cards: { where: { status: 'active' }, select: { cardUid: true } },
               classStudents: {
                 select: { class: { select: { classNameEn: true, classNameLo: true } } },
@@ -404,9 +466,9 @@ export class LibraryRepository {
       }),
     ]);
 
-    const now = new Date();
+    const today = schoolDateValue();
     const enrichedLoans = loans.map((l) => {
-      const isOverdue = l.status === 'borrowed' && new Date(l.dueDate) < now;
+      const isOverdue = l.status === 'borrowed' && new Date(l.dueDate) < today;
       return {
         ...l,
         isOverdue,
@@ -425,12 +487,12 @@ export class LibraryRepository {
   }
 
   async getOverview() {
-    const now = new Date();
+    const today = schoolDateValue();
     const [totalBooks, totalCopies, activeLoans, overdueLoans, totalCategories] = await Promise.all([
       prisma.book.count(),
       prisma.book.aggregate({ _sum: { totalCopies: true } }),
       prisma.bookLoan.count({ where: { status: 'borrowed' } }),
-      prisma.bookLoan.count({ where: { status: 'borrowed', dueDate: { lt: now } } }),
+      prisma.bookLoan.count({ where: { status: 'borrowed', dueDate: { lt: today } } }),
       prisma.bookCategory.count(),
     ]);
 

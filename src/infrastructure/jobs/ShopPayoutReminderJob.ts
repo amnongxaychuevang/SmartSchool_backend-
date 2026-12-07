@@ -4,6 +4,7 @@ import { getSocketManager } from '../websocket/SocketManager';
 import { SUPER_ROLE } from '../../domain/permissions';
 import { schoolDateString, schoolMinutesOfDay, parseClockTime } from '../../domain/schoolTime';
 import { startDailyJob } from './dailyJob';
+import { isModuleOn } from '../modules/ModuleSettings';
 
 // When the school day ends the finance office pays the shops their takings.
 const REMIND_AT = '17:00';
@@ -11,7 +12,9 @@ const kip = (n: number) => n.toLocaleString('en-US');
 
 /** Tells the staff who pay the shops how many shops wait for today's money. */
 export async function remindShopPayouts(now: Date) {
-  const { shops } = await shopSalesRepository.dayOverview(schoolDateString(now));
+  // A school that turned shops off has nothing to pay out.
+  if (!(await isModuleOn('shops'))) return { waiting: 0 };
+  const { shops }= await shopSalesRepository.dayOverview(schoolDateString(now));
   const waiting = shops.filter((s) => s.owed > 0);
   if (!waiting.length) return { waiting: 0 };
   const total = waiting.reduce((s, r) => s + r.owed, 0);

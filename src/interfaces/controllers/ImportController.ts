@@ -195,7 +195,7 @@ class ImportController {
             if (classId) {
               // Get current academic year
               const term = await tx.academicTerm.findFirst({
-                where: { isCurrent: true },
+                where: { status: 'active' },
                 select: { academicYear: true },
               });
               const year = term?.academicYear || String(new Date().getFullYear());

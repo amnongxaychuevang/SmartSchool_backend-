@@ -1,4 +1,5 @@
 import prisma from '../database/PrismaClient';
+import { topPerformersForMonth } from '../repositories/TopPerformersRepository';
 import schoolEventRepository from '../repositories/SchoolEventRepository';
 import { startOfSchoolDay, addDays } from '../../domain/schoolTime';
 
@@ -54,51 +55,10 @@ class DashboardEvents {
     }
   }
 
-  // Emit top performers update
+  // Emit top performers update (top 3 per class, last month's published scores)
   async emitTopPerformersUpdate() {
     try {
-      const classes = await prisma.class.findMany({
-        select: { classId: true, classNameEn: true, classNameLo: true },
-      });
-
-      const classesData = await Promise.all(
-        classes.map(async (cls) => {
-          const students = await prisma.student.findMany({
-            where: { classStudents: { some: { classId: cls.classId } } },
-            select: {
-              studentId: true,
-              fullNameLo: true,
-              fullNameEn: true,
-            },
-          });
-
-          const studentsWithGrades = await Promise.all(
-            students.map(async (student) => {
-              const avg = await prisma.grade.aggregate({
-                _avg: { score: true },
-                where: { studentId: student.studentId },
-              });
-              return {
-                ...student,
-                averageGrade: Number(avg._avg.score) || 0,
-              };
-            })
-          );
-
-          const topStudents = studentsWithGrades
-            .sort((a, b) => b.averageGrade - a.averageGrade)
-            .slice(0, 3);
-
-          return {
-            className: cls.classNameEn,
-            classNameEn: cls.classNameEn,
-            classNameLo: cls.classNameLo,
-            topStudents,
-          };
-        })
-      );
-
-      this.sockets.toPermission('dashboard.view', 'dashboard:top-performers-updated', { classes: classesData });
+      this.sockets.toPermission('dashboard.view', 'dashboard:top-performers-updated', await topPerformersForMonth());
     } catch (error) {
       console.error('Error emitting top performers update:', error);
     }

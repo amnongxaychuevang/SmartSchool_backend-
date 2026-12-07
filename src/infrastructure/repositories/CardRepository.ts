@@ -4,9 +4,10 @@ class CardRepository {
   /** The list filters as a Prisma where — used by the list and its export. */
   listWhere({ studentId, classId, status, search }: any = {}) {
     const q = typeof search === 'string' ? search.trim() : '';
+    const cls = Number(classId);
     return {
       ...(studentId ? { studentId: parseInt(studentId) } : {}),
-      ...(classId ? { student: { classStudents: { some: { classId: parseInt(classId), leftAt: null } } } } : {}),
+      ...(Number.isInteger(cls) && cls > 0 ? { student: { classStudents: { some: { classId: cls, leftAt: null } } } } : {}),
       ...(status ? { status } : {}),
       // Card UID, student code or either name.
       ...(q ? {
@@ -153,7 +154,7 @@ class CardRepository {
     return prisma.card.create({
       data,
       include: {
-        student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true } },
+        student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
         issuer: { select: { userId: true, fullNameEn: true, fullNameLo: true } },
       },
     });
@@ -164,7 +165,7 @@ class CardRepository {
       where: { cardId: parseInt(cardId) },
       data,
       include: {
-        student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true } },
+        student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } },
         issuer: { select: { userId: true, fullNameEn: true, fullNameLo: true } },
       },
     });

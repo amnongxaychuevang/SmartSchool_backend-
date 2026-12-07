@@ -67,7 +67,9 @@ describe('LoginUseCase', () => {
     expect(result.token).toBeTruthy();
     expect(result.refreshToken).toBe('a-raw-refresh-token');
     expect(result.user.userId).toBe(1);
-    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, undefined);
+    // No rememberMe given: the long session, as before.
+    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, undefined, { persistent: true });
+    expect(result.rememberMe).toBe(true);
 
     // Access token must actually be short-lived — this is the whole point of
     // having a refresh token at all. Previously it was 24h.
@@ -101,5 +103,14 @@ describe('LoginUseCase', () => {
     // Looked up in the stored canonical form.
     expect(repos.userRepository.findByPhoneNumber).toHaveBeenCalledWith('+856 20 1234 5678');
     expect(repos.userRepository.findByEmail).not.toHaveBeenCalled();
+  });
+
+  it('issues a short session when "remember me" is off', async () => {
+    repos.userRepository.findByEmail.mockResolvedValue(makeUser({ passwordHash, isActive: true }));
+
+    const result = await useCase.execute('admin@school.test', 'correct-password', 'ua', false);
+
+    expect(repos.refreshTokenRepository.issue).toHaveBeenCalledWith(1, 'ua', { persistent: false });
+    expect(result.rememberMe).toBe(false);
   });
 });

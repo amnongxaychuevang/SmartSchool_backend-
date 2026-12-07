@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 import prisma from '../database/PrismaClient';
 
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days ("remember me")
+/** Without "remember me": the session ends this long after sign-in, whatever the refreshes. */
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 const hashToken = (rawToken: string) => crypto.createHash('sha256').update(rawToken).digest('hex');
 
@@ -11,9 +13,10 @@ class RefreshTokenRepository {
    * persisted — the raw token is returned once and never stored, so a DB
    * leak alone can't be replayed as a working credential.
    */
-  async issue(userId: number, userAgent?: string | null) {
+  async issue(userId: number, userAgent?: string | null, opts: { persistent?: boolean; expiresAt?: Date } = {}) {
     const rawToken = crypto.randomBytes(40).toString('hex');
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+    const persistent = opts.persistent ?? true;
+    const expiresAt = opts.expiresAt ?? new Date(Date.now() + (persistent ? REFRESH_TOKEN_TTL_MS : SESSION_TTL_MS));
 
     await prisma.refreshToken.create({
       data: {
@@ -21,10 +24,11 @@ class RefreshTokenRepository {
         tokenHash: hashToken(rawToken),
         userAgent: userAgent ?? null,
         expiresAt,
+        persistent,
       },
     });
 
-    return { rawToken, expiresAt };
+    return { rawToken, expiresAt, persistent };
   }
 
   /**

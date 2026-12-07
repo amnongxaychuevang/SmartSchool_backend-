@@ -10,7 +10,7 @@ const today = () => schoolDateValue(startOfSchoolDay());
 const invoiceInclude = {
   student: {
     select: {
-      studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true,
+      studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true,
       classStudents: {
         where: { leftAt: null }, orderBy: { enrolledAt: 'desc' as const }, take: 1,
         select: { class: { select: { classId: true, classNameEn: true, classNameLo: true } } },

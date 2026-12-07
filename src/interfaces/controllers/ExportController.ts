@@ -167,7 +167,7 @@ class ExportController {
   async cards(req, res, next) {
     try {
       const lang = exportLang(req);
-      const where = cardRepository.listWhere({ status: req.query.status, search: req.query.search });
+      const where = cardRepository.listWhere({ status: req.query.status, search: req.query.search, classId: req.query.classId });
       const enrolment = await currentEnrolmentWhere();
       const rows = await prisma.card.findMany({
         where,
