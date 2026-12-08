@@ -78,7 +78,10 @@ export async function saveBookCover(buffer: Buffer): Promise<string> {
 }
 
 export const saveSlip = (buffer: Buffer) => saveReadableImage(buffer, 'slips');
+export const saveLeaveDocument = (buffer: Buffer) => saveReadableImage(buffer, 'leave-docs');
 export const savePaymentQr = (buffer: Buffer) => saveReadableImage(buffer, 'payment');
+/** A photo sent in a teacher–parent chat: readable (≤1200px), never cropped, EXIF/GPS stripped. */
+export const saveChatImage = (buffer: Buffer) => saveReadableImage(buffer, 'chat');
 
 /**
  * Saves an uploaded assignment submission (PDF or image).

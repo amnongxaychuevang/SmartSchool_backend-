@@ -1,6 +1,12 @@
 import chatRepository from '../../infrastructure/repositories/ChatRepository';
 import notificationRepository from '../../infrastructure/repositories/NotificationRepository';
 import roleRepository from '../../infrastructure/repositories/RoleRepository';
+import { saveChatImage, UPLOAD_URL_PREFIX } from '../../infrastructure/storage/PhotoStorage';
+
+// Only photos this server stored for chat may be attached: never an arbitrary link or another folder.
+const CHAT_UPLOAD_PREFIX = `${UPLOAD_URL_PREFIX}/chat/`;
+const isChatUpload = (url: unknown): url is string =>
+  typeof url === 'string' && url.startsWith(CHAT_UPLOAD_PREFIX) && /^[\w-]+\.webp$/.test(url.slice(CHAT_UPLOAD_PREFIX.length));
 
 /**
  * Chat is between a teacher and a parent only. Every conversation action checks that the
@@ -36,7 +42,8 @@ class ChatController {
       if (!portal) return res.status(403).json({ success: false, message: 'Chat is for teachers and parents' });
 
       const contacts = await chatRepository.getAvailableContacts(userId, portal);
-      if (!contacts.some((c) => c.userId === targetUserId)) {
+      // The pair must be linked through this very student (when one is named).
+      if (!contacts.some((c) => c.userId === targetUserId && (studentId === undefined || c.studentId === studentId))) {
         return res.status(403).json({ success: false, message: 'You can only message the teachers or parents of your classes' });
       }
 
@@ -66,16 +73,17 @@ class ChatController {
       const senderId = req.user.userId;
       const id = Number(req.params.id);
       const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
-      if (!content) return res.status(400).json({ success: false, message: 'Content is required' });
+      const attachmentUrl = isChatUpload(req.body?.attachmentUrl) ? req.body.attachmentUrl : undefined;
+      if (req.body?.attachmentUrl != null && !attachmentUrl) {
+        return res.status(400).json({ success: false, message: 'Invalid attachment' });
+      }
+      // A photo may be sent on its own; otherwise there must be text.
+      if (!content && !attachmentUrl) return res.status(400).json({ success: false, message: 'Content is required' });
       if (content.length > 4000) return res.status(400).json({ success: false, message: 'Message is too long' });
 
       const conversation = await chatRepository.findForMember(id, senderId);
       if (!conversation) return notFound(res);
 
-      // Attachments are files this server stored (uploads), never an arbitrary link.
-      const attachmentUrl = typeof req.body?.attachmentUrl === 'string' && req.body.attachmentUrl.startsWith('/uploads/')
-        ? req.body.attachmentUrl
-        : undefined;
       const message = await chatRepository.sendMessage({ conversationId: id, senderId, content, attachmentUrl });
 
       const socketManager = req.app.get('socketManager');
@@ -93,12 +101,26 @@ class ChatController {
         channel: 'app_push',
         titleEn: `New message from ${senderEn}`,
         titleLo: `ຂໍ້ຄວາມໃໝ່ຈາກ ${senderLo}`,
-        messageEn: preview,
-        messageLo: preview,
+        messageEn: preview || 'Sent a photo',
+        messageLo: preview || 'ສົ່ງຮູບພາບ',
         link: conversation.teacherId === senderId ? '/parent/chat' : '/teacher/chat',
       }).catch(() => {});
 
       res.status(201).json({ success: true, data: { message } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // POST /chat/conversations/:id/attachments (multipart "file") — stores a photo for this chat and
+  // returns its URL; the client then sends it as a message's attachmentUrl.
+  async uploadAttachment(req: any, res: any, next: any) {
+    try {
+      const id = Number(req.params.id);
+      if (!(await chatRepository.findForMember(id, req.user.userId))) return notFound(res);
+      if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+      const url = await saveChatImage(req.file.buffer);
+      res.status(201).json({ success: true, data: { url } });
     } catch (error) {
       next(error);
     }

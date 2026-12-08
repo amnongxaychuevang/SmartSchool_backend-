@@ -594,11 +594,12 @@ async function main() {
       const csId = classSubject[`${s.classIdx}:${sub.code}`];
       const published = ['MATH', 'LAO', 'ENG'].includes(sub.code);
       for (const type of [monthly, homework].filter(Boolean)) {
-        const score = Math.max(20, Math.min(100, Math.round((ability + (rand() - 0.5) * 20) * 2) / 2));
+        // Out of 10, to the half point (ability is on a 0–100 scale).
+        const score = Math.max(2, Math.min(10, Math.round(((ability + (rand() - 0.5) * 20) / 10) * 2) / 2));
         gradeRows.push({
           studentId: s.id, classSubjectId: csId, teacherId: teacherId[sub.teacher], gradeTypeId: type!.typeId,
-          score, maxScore: 100, gradeMonth: month, isPublished: published,
-          remarks: score >= 90 ? 'ດີເລີດ' : score < 50 ? 'ຕ້ອງການຊ່ວຍເຫຼືອເພີ່ມ' : null,
+          score, maxScore: 10, gradeMonth: month, isPublished: published,
+          remarks: score >= 9 ? 'ດີເລີດ' : score < 5 ? 'ຕ້ອງການຊ່ວຍເຫຼືອເພີ່ມ' : null,
         });
       }
     }

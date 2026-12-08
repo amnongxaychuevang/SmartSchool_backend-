@@ -1,3 +1,4 @@
+import { GRADE_MAX } from '../../../domain/gradeScale';
 import classSubjectRepository from '../../../infrastructure/repositories/ClassSubjectRepository';
 
 class CreateGradeUseCase { userAdminRepository?: any;
@@ -40,7 +41,7 @@ class CreateGradeUseCase { userAdminRepository?: any;
       teacherId: parseInt(gradingTeacherId),
       ...(gradeTypeId ? { gradeTypeId: parseInt(gradeTypeId) } : {}),
       ...(score !== undefined ? { score: parseFloat(score) } : {}),
-      ...(maxScore !== undefined ? { maxScore: parseFloat(maxScore) } : {}),
+      maxScore: GRADE_MAX, // always out of 10 (validated before this)
       ...(gradeMonth ? { gradeMonth } : {}),
       ...(remarks ? { remarks } : {}),
       ...(isPublished !== undefined ? { isPublished } : {}),

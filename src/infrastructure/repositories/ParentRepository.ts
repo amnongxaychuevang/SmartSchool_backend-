@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import prisma from '../database/PrismaClient';
 import { currentEnrolmentWhere } from './AcademicYear';
 import { scheduleInclude, flattenSchedule } from './ScheduleRepository';
@@ -140,6 +141,12 @@ class ParentRepository {
   }
 
   /** Throws 403 unless the student is linked to this parent. */
+  /** The ids of every child linked to this parent. */
+  async childIds(parentUserId): Promise<number[]> {
+    const links = await prisma.parentStudent.findMany({ where: { parentUserId: parseInt(parentUserId) }, select: { studentId: true } });
+    return links.map((l) => l.studentId);
+  }
+
   async assertChild(studentId, parentUserId) {
     const link = await prisma.parentStudent.findUnique({
       where: { uq_parent_student: { parentUserId: parseInt(parentUserId), studentId: parseInt(studentId) } },
@@ -162,8 +169,63 @@ class ParentRepository {
       where: { studentId: parseInt(studentId) },
       orderBy: { date: 'desc' },
       take: 100,
-      select: { id: true, date: true, status: true, firstCheckIn: true, note: true },
+      select: { id: true, date: true, status: true, firstCheckIn: true, lastCheckOut: true, note: true },
     });
+  }
+
+  /**
+   * One page of days, newest first, for one child or (studentId null) all of this parent's
+   * children, optionally within one month ("YYYY-MM"), with the count per status for the
+   * summary above the table. Each day names its child.
+   */
+  async findChildAttendancePage(
+    studentId: number | string | null,
+    parentUserId,
+    { month, status, page, limit }: { month?: string; status?: 'present' | 'late' | 'absent' | 'excused'; page: number; limit: number },
+  ) {
+    let studentIds: number[];
+    if (studentId) {
+      await this.assertChild(studentId, parentUserId);
+      studentIds = [Number(studentId)];
+    } else {
+      const links = await prisma.parentStudent.findMany({ where: { parentUserId: parseInt(parentUserId) }, select: { studentId: true } });
+      studentIds = links.map((l) => l.studentId);
+    }
+    const where: Prisma.DailyAttendanceWhereInput = { studentId: { in: studentIds } };
+    if (month) {
+      const [y, m] = month.split('-').map(Number);
+      where.date = { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) };
+    }
+    // The status filter narrows the list; the summary keeps counting every status of the month.
+    const listWhere: Prisma.DailyAttendanceWhereInput = status ? { ...where, status } : where;
+    const enrolment = await currentEnrolmentWhere();
+    const [rows, total, groups] = await Promise.all([
+      prisma.dailyAttendance.findMany({
+        where: listWhere,
+        orderBy: [{ date: 'desc' }, { studentId: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true, date: true, status: true, firstCheckIn: true, lastCheckOut: true, note: true,
+          student: {
+            select: {
+              studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true,
+              // The class they are in this school year.
+              classStudents: { where: enrolment, take: 1, select: { class: { select: { classNameEn: true, classNameLo: true } } } },
+            },
+          },
+        },
+      }),
+      prisma.dailyAttendance.count({ where: listWhere }),
+      prisma.dailyAttendance.groupBy({ by: ['status'], where, _count: { _all: true } }),
+    ]);
+    const summary = { present: 0, late: 0, absent: 0, excused: 0 };
+    for (const g of groups) summary[g.status] = g._count._all;
+    const items = rows.map(({ student: { classStudents, ...student }, ...day }) => ({
+      ...day,
+      student: { ...student, class: classStudents[0]?.class ?? null },
+    }));
+    return { items, total, page, limit, summary };
   }
 
   async findChildGrades(studentId, parentUserId) {
@@ -174,17 +236,24 @@ class ParentRepository {
       throw Object.assign(new Error('Unauthorized or not your child'), { statusCode: 403 });
     }
 
+    // Parents see only grades a teacher or admin has published; drafts stay hidden.
     const grades = await prisma.grade.findMany({
-      where: { studentId: parseInt(studentId) },
+      where: { studentId: parseInt(studentId), isPublished: true },
       include: {
         classSubject: { include: { subject: true, class: true, term: true } },
+        gradeType: true,
       },
       orderBy: { recordedAt: 'desc' }
     });
     return grades.map(({ classSubject, ...g }) => ({
       ...g,
+      // Same top-level ids as GradeRepository's flattenGrade (the report card groups by subjectId).
+      subjectId: classSubject.subjectId,
+      classId: classSubject.classId,
+      termId: classSubject.termId,
       // `subject.class` kept for the existing parent grades screen.
       subject: { ...classSubject.subject, class: classSubject.class },
+      class: classSubject.class,
       term: classSubject.term,
     }));
   }
@@ -211,7 +280,29 @@ class ParentRepository {
       }
     });
   }
-  async getAnnouncements(parentUserId) {
+  /** One page of a child's wallet history, newest first (empty when the child has no wallet yet). */
+  async findChildTransactions(studentId, parentUserId, { page, limit }: { page: number; limit: number }) {
+    await this.assertChild(studentId, parentUserId);
+    const wallet = await prisma.walletAccount.findUnique({ where: { studentId: parseInt(studentId) }, select: { walletId: true } });
+    if (!wallet) return { items: [], total: 0, page, limit };
+    const where = { walletId: wallet.walletId };
+    const [items, total] = await Promise.all([
+      prisma.walletTransaction.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { transactionId: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          shop: { select: { shopId: true, shopNameEn: true, shopNameLo: true } },
+          refund: { select: { transactionId: true, createdAt: true } },
+        },
+      }),
+      prisma.walletTransaction.count({ where }),
+    ]);
+    return { items, total, page, limit };
+  }
+
+  async getAnnouncements(parentUserId, paging?: { page: number; limit: number }, search?: string) {
     // Classes the parent's children are in this year, for class-targeted announcements.
     const enrolments = await prisma.classStudent.findMany({
       where: {
@@ -222,20 +313,28 @@ class ParentRepository {
     });
     const classIds = enrolments.map((e) => e.classId);
 
-    return prisma.announcement.findMany({
-      where: {
-        AND: [
-          {
-            OR: [
-              { targetAudience: { in: ['all', 'parents'] } },
-              { targetAudience: 'class', classId: { in: classIds } },
-            ],
-          },
-          { OR: [{ expiryDate: null }, { expiryDate: { gte: new Date() } }] },
-        ],
-      },
-      orderBy: { publishDate: 'desc' }
-    });
+    const where = {
+      AND: [
+        {
+          OR: [
+            { targetAudience: { in: ['all', 'parents'] } },
+            { targetAudience: 'class', classId: { in: classIds } },
+          ],
+        },
+        { OR: [{ expiryDate: null }, { expiryDate: { gte: new Date() } }] },
+        ...(search ? [{ OR: [
+          { titleLo: { contains: search } }, { titleEn: { contains: search } },
+          { contentLo: { contains: search } }, { contentEn: { contains: search } },
+        ] }] : []),
+      ],
+    } as Prisma.AnnouncementWhereInput;
+    const orderBy = [{ publishDate: 'desc' as const }, { announcementId: 'desc' as const }];
+    if (!paging) return prisma.announcement.findMany({ where, orderBy });
+    const [items, total] = await Promise.all([
+      prisma.announcement.findMany({ where, orderBy, include: { class: { select: { classNameEn: true, classNameLo: true } } }, skip: (paging.page - 1) * paging.limit, take: paging.limit }),
+      prisma.announcement.count({ where }),
+    ]);
+    return { items, total, ...paging };
   }
 
   async getChildSchedule(studentId, parentUserId) {
@@ -261,16 +360,43 @@ class ParentRepository {
     return rows.map(flattenSchedule);
   }
 
-  async getLeaveRequests(studentId, parentUserId) {
+  async getLeaveRequests(studentId, parentUserId, paging?: { page: number; limit: number }) {
     const link = await prisma.parentStudent.findUnique({
       where: { uq_parent_student: { parentUserId: parseInt(parentUserId), studentId: parseInt(studentId) } }
     });
     if (!link) throw Object.assign(new Error('Unauthorized'), { statusCode: 403 });
 
-    return prisma.leaveRequest.findMany({
-      where: { studentId: parseInt(studentId) },
-      orderBy: { requestedAt: 'desc' }
-    });
+    const where = { studentId: parseInt(studentId) };
+    const orderBy = [{ requestedAt: 'desc' as const }, { leaveId: 'desc' as const }];
+    if (!paging) return prisma.leaveRequest.findMany({ where, orderBy });
+    const [items, total] = await Promise.all([
+      prisma.leaveRequest.findMany({ where, orderBy, skip: (paging.page - 1) * paging.limit, take: paging.limit }),
+      prisma.leaveRequest.count({ where }),
+    ]);
+    return { items, total, ...paging };
+  }
+
+  /** One page of leave requests for every child linked to this parent, newest first, with the child's name. */
+  async getAllLeaveRequests(parentUserId: number, paging: { page: number; limit: number }, search?: string) {
+    const where = {
+      student: { parentStudents: { some: { parentUserId } } },
+      ...(search ? {
+        OR: [
+          { reason: { contains: search } },
+          { student: { fullNameLo: { contains: search } } },
+          { student: { fullNameEn: { contains: search } } },
+        ],
+      } : {}),
+    };
+    const orderBy = [{ requestedAt: 'desc' as const }, { leaveId: 'desc' as const }];
+    const [items, total] = await Promise.all([
+      prisma.leaveRequest.findMany({
+        where, orderBy, skip: (paging.page - 1) * paging.limit, take: paging.limit,
+        include: { student: { select: { studentId: true, fullNameEn: true, fullNameLo: true } } },
+      }),
+      prisma.leaveRequest.count({ where }),
+    ]);
+    return { items, total, ...paging };
   }
 
   async createLeaveRequest(studentId, parentUserId, data) {

@@ -113,6 +113,29 @@ class NotificationController {
       next(error);
     }
   }
+
+  /** DELETE /notifications/:id: one of the caller's own notifications. */
+  async remove(req: any, res: any, next: any) {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid id' });
+      const deleted = await notificationRepository.deleteForUser(id, req.user?.userId);
+      if (!deleted) return res.status(404).json({ success: false, message: 'Notification not found' });
+      res.json({ success: true, message: 'Deleted' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** DELETE /notifications/read: everything the caller has already read. */
+  async clearRead(req: any, res: any, next: any) {
+    try {
+      const deleted = await notificationRepository.deleteReadForUser(req.user?.userId);
+      res.json({ success: true, data: { deleted } });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export default new NotificationController();

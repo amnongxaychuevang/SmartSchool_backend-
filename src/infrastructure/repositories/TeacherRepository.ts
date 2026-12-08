@@ -83,10 +83,12 @@ class TeacherRepository {
       select: {
         employeeCode: true,
         user: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } },
+        // A teacher is homeroom teacher of one class a year: the form greys out the taken ones.
+        homeroomClasses: { select: { classId: true, academicYear: true, classNameEn: true, classNameLo: true } },
       },
       orderBy: { user: { fullNameLo: 'asc' } },
     });
-    return teachers.map(({ employeeCode, user }) => ({ ...user, employeeCode }));
+    return teachers.map(({ employeeCode, user, homeroomClasses }) => ({ ...user, employeeCode, homeroomOf: homeroomClasses }));
   }
 
   /** Active teachers that have no login account yet — for the Users page. */

@@ -3,6 +3,8 @@ import ScanCard from '../../application/use-cases/attendance/ScanCard';
 import cardRepository from '../../infrastructure/repositories/CardRepository';
 import attendanceRepository from '../../infrastructure/repositories/AttendanceRepository';
 import dailyAttendanceRepository from '../../infrastructure/repositories/DailyAttendanceRepository';
+import periodAttendanceRepository from '../../infrastructure/repositories/PeriodAttendanceRepository';
+import { schoolDateString } from '../../domain/schoolTime';
 import { teacherHasClass } from '../../infrastructure/repositories/AcademicYear';
 import MarkAutoAbsences from '../../application/use-cases/attendance/MarkAutoAbsences';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
@@ -178,6 +180,57 @@ class AttendanceController {
       await assertTeacherClass(req.user, classId);
       const saved = await dailyAttendanceRepository.saveForClass(classId, date, records, req.user.userId);
       res.json({ success: true, data: { records: saved } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /attendance/periods?date= — the teacher's lessons that day and the morning register(s) they keep.
+  async listPeriods(req, res, next) {
+    try {
+      res.json({ success: true, data: await periodAttendanceRepository.teacherDay(req.user.userId, String(req.query.date)) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /attendance/periods/:scheduleId?date= — one lesson's register.
+  async getPeriod(req, res, next) {
+    try {
+      res.json({ success: true, data: await periodAttendanceRepository.roster(Number(req.params.scheduleId), String(req.query.date), req.user) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /reports/lesson-attendance?from&to&classId&status&skipped — lesson records for the school.
+  async lessonReport(req, res, next) {
+    try {
+      const q = req.query;
+      const result = await periodAttendanceRepository.lessonPage({
+        from: String(q.from),
+        to: String(q.to),
+        classId: q.classId ? Number(q.classId) : undefined,
+        status: q.status || undefined,
+        skippedOnly: q.skipped === '1' || q.skipped === 'true',
+        page: Number(q.page) || 1,
+        limit: Number(q.limit) || 20,
+      });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // PUT /attendance/periods/:scheduleId { date, records: [{ studentId, status, note? }] }
+  async savePeriod(req, res, next) {
+    try {
+      const { date, records } = req.body;
+      if (date > schoolDateString(new Date())) {
+        return res.status(400).json({ success: false, message: 'A lesson cannot be marked before its day' });
+      }
+      const summary = await periodAttendanceRepository.save(Number(req.params.scheduleId), date, records, req.user);
+      res.json({ success: true, data: { summary } });
     } catch (error) {
       next(error);
     }

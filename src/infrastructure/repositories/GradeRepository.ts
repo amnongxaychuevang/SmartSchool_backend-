@@ -60,6 +60,68 @@ class GradeRepository {
     return { grades: grades.map(flattenGrade), total, page, limit };
   }
 
+  /**
+   * A grade sheet: one class subject + grade type + month. Returns the class roster
+   * (everyone still in the class) and the grade each student already has on this sheet.
+   */
+  async findSheet({ classSubjectId, gradeTypeId, gradeMonth }: { classSubjectId: number; gradeTypeId: number | null; gradeMonth: string | null }) {
+    const classSubject = await prisma.classSubject.findUnique({
+      where: { id: classSubjectId },
+      select: { id: true, classId: true, teacherId: true },
+    });
+    if (!classSubject) return null;
+    const [roster, grades] = await Promise.all([
+      prisma.classStudent.findMany({
+        where: { classId: classSubject.classId, leftAt: null },
+        select: { student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true } } },
+      }),
+      prisma.grade.findMany({
+        where: { classSubjectId, gradeTypeId, gradeMonth },
+        select: { gradeId: true, studentId: true, score: true, maxScore: true, remarks: true, isPublished: true, updatedAt: true, recordedAt: true },
+        orderBy: { gradeId: 'asc' },
+      }),
+    ]);
+    const students = roster.map((r) => r.student)
+      .sort((a, b) => (a.studentCode || '').localeCompare(b.studentCode || ''));
+    // Older data may hold more than one row for a sheet; the newest one wins.
+    const byStudent = new Map<number, (typeof grades)[number]>();
+    for (const g of grades) byStudent.set(g.studentId, g);
+    return { classSubject, students, grades: [...byStudent.values()] };
+  }
+
+  /**
+   * Saves a whole sheet at once: updates each student's grade on it, or creates it.
+   * Students left blank are not touched. Returns how many rows were created / updated.
+   */
+  async saveSheet({ classSubjectId, gradeTypeId, gradeMonth, maxScore, isPublished, teacherId, entries }: {
+    classSubjectId: number; gradeTypeId: number | null; gradeMonth: string | null; maxScore: number;
+    isPublished: boolean; teacherId: number; entries: { studentId: number; score: number; remarks?: string | null }[];
+  }) {
+    const existing = await prisma.grade.findMany({
+      where: { classSubjectId, gradeTypeId, gradeMonth, studentId: { in: entries.map((e) => e.studentId) } },
+      select: { gradeId: true, studentId: true },
+      orderBy: { gradeId: 'asc' },
+    });
+    const idByStudent = new Map<number, number>();
+    for (const g of existing) idByStudent.set(g.studentId, g.gradeId);
+
+    let created = 0;
+    let updated = 0;
+    await prisma.$transaction(entries.map((e) => {
+      const data = { score: e.score, maxScore, isPublished, remarks: e.remarks || null };
+      const gradeId = idByStudent.get(e.studentId);
+      if (gradeId) {
+        updated++;
+        return prisma.grade.update({ where: { gradeId }, data });
+      }
+      created++;
+      return prisma.grade.create({
+        data: { ...data, studentId: e.studentId, classSubjectId, teacherId, gradeTypeId, gradeMonth },
+      });
+    }));
+    return { created, updated };
+  }
+
   async findById(gradeId) {
     return flattenGrade(await prisma.grade.findUnique({ where: { gradeId: parseInt(gradeId) }, include }));
   }

@@ -2,12 +2,14 @@ import CreateParentUseCase from '../../application/use-cases/parents/CreateParen
 import UpdateParentUseCase from '../../application/use-cases/parents/UpdateParentUseCase';
 import parentRepository from '../../infrastructure/repositories/ParentRepository';
 import behaviorRepository from '../../infrastructure/repositories/BehaviorRepository';
+import periodAttendanceRepository from '../../infrastructure/repositories/PeriodAttendanceRepository';
 import busRepository from '../../infrastructure/repositories/BusRepository';
 import libraryRepository from '../../infrastructure/repositories/LibraryRepository';
 import assignmentRepository from '../../infrastructure/repositories/AssignmentRepository';
 import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import { savePhoto, removePhoto } from '../../infrastructure/storage/PhotoStorage';
+import { childAttendanceQuerySchema, pageQuerySchema } from '../validators/schemas';
 
 const createParentUseCase = new CreateParentUseCase(parentRepository);
 const updateParentUseCase = new UpdateParentUseCase(parentRepository);
@@ -110,8 +112,73 @@ class ParentController {
     try {
       const parentUserId = req.user.userId;
       const { studentId } = req.params;
+      // With ?page (attendance page): one page of a month, plus the month's summary.
+      // Without (dashboard rate): the latest days as a plain list, as before.
+      if (req.query.page) {
+        const { month, page, limit } = childAttendanceQuerySchema.parse(req.query);
+        const result = await parentRepository.findChildAttendancePage(studentId, parentUserId, { month, page: page ?? 1, limit: limit ?? 20 });
+        return res.json({ success: true, data: result });
+      }
       const attendance = await parentRepository.findChildAttendance(studentId, parentUserId);
       res.json({ success: true, data: attendance });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** The attendance page: all of this parent's children, or one (?studentId), by month, paged. */
+  async getMyAttendance(req, res, next) {
+    try {
+      const { studentId, month, status, page, limit } = childAttendanceQuerySchema.parse(req.query);
+      const result = await parentRepository.findChildAttendancePage(studentId ?? null, req.user.userId, { month, status, page: page ?? 1, limit: limit ?? 20 });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** The attendance page's "by lesson" tab: this parent's children (or one), by month, paged. */
+  async getMyLessonAttendance(req, res, next) {
+    try {
+      const { studentId, month, status, page, limit } = childAttendanceQuerySchema.parse(req.query);
+      let studentIds: number[];
+      if (studentId) {
+        await parentRepository.assertChild(studentId, req.user.userId);
+        studentIds = [studentId];
+      } else {
+        studentIds = await parentRepository.childIds(req.user.userId);
+      }
+      let from: string | undefined;
+      let to: string | undefined;
+      if (month) {
+        const [y, m] = month.split('-').map(Number);
+        from = `${month}-01`;
+        to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+      }
+      const result = await periodAttendanceRepository.lessonPage({ studentIds, from, to, status, page: page ?? 1, limit: limit ?? 20 });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Behavior tab list: one page of records (the summary comes from getChildBehavior). */
+  async getChildBehaviorRecords(req, res, next) {
+    try {
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      await parentRepository.assertChild(req.params.studentId, req.user.userId);
+      res.json({ success: true, data: await behaviorRepository.getStudentRecordsPage(Number(req.params.studentId), { page: page ?? 1, limit: limit ?? 20 }, search || undefined) });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Transport tab list: one page of the bus log. */
+  async getChildBusLogs(req, res, next) {
+    try {
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      await parentRepository.assertChild(req.params.studentId, req.user.userId);
+      res.json({ success: true, data: await busRepository.getStudentBusLogs(Number(req.params.studentId), { page: page ?? 1, limit: limit ?? 20 }, search || undefined) });
     } catch (error) {
       next(error);
     }
@@ -138,8 +205,13 @@ class ParentController {
 
   async getChildLibrary(req, res, next) {
     try {
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      const paging = page ? { page, limit: limit ?? 20 } : undefined;
       await parentRepository.assertChild(req.params.studentId, req.user.userId);
-      res.json({ success: true, data: { loans: await libraryRepository.getStudentLoans(Number(req.params.studentId)) } });
+      const studentId = Number(req.params.studentId);
+      // With ?page: one page ({ items, total }); without: the latest loans as before.
+      if (paging) return res.json({ success: true, data: await libraryRepository.getStudentLoansPage(studentId, paging, search || undefined) });
+      res.json({ success: true, data: { loans: await libraryRepository.getStudentLoans(studentId) } });
     } catch (error) {
       next(error);
     }
@@ -186,6 +258,17 @@ class ParentController {
     }
   }
 
+  /** The wallet history tab: one page, newest first. */
+  async getChildWalletTransactions(req, res, next) {
+    try {
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      const result = await parentRepository.findChildTransactions(req.params.studentId, req.user.userId, { page: page ?? 1, limit: limit ?? 20 });
+      res.json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getChildCards(req, res, next) {
     try {
       const cards = await parentRepository.getChildCards(req.params.studentId, req.user.userId);
@@ -215,7 +298,9 @@ class ParentController {
 
   async getAnnouncements(req, res, next) {
     try {
-      const announcements = await parentRepository.getAnnouncements(req.user.userId);
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      const paging = page ? { page, limit: limit ?? 20 } : undefined;
+      const announcements = await parentRepository.getAnnouncements(req.user.userId, paging, search || undefined);
       res.json({ success: true, data: announcements });
     } catch (error) {
       next(error);
@@ -237,8 +322,21 @@ class ParentController {
     try {
       const parentUserId = req.user.userId;
       const { studentId } = req.params;
-      const leaves = await parentRepository.getLeaveRequests(studentId, parentUserId);
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      const paging = page ? { page, limit: limit ?? 20 } : undefined;
+      const leaves = await parentRepository.getLeaveRequests(studentId, parentUserId, paging);
       res.json({ success: true, data: leaves });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /parents/me/leave-requests?page&limit&search — all children together.
+  async getAllLeaveRequests(req, res, next) {
+    try {
+      const { page, limit, search } = pageQuerySchema.parse(req.query);
+      const data = await parentRepository.getAllLeaveRequests(req.user.userId, { page: page ?? 1, limit: limit ?? 20 }, search || undefined);
+      res.json({ success: true, data });
     } catch (error) {
       next(error);
     }

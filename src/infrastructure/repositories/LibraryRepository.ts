@@ -97,6 +97,33 @@ export class LibraryRepository {
     }));
   }
 
+  /** One page of a student's loans: open ones first, then the latest returned. */
+  async getStudentLoansPage(studentId: number, paging: { page: number; limit: number }, search?: string) {
+    const where = {
+      studentId,
+      ...(search ? { book: { OR: [{ titleLo: { contains: search } }, { titleEn: { contains: search } }, { author: { contains: search } }] } } : {}),
+    };
+    const today = schoolDateValue();
+    const [loans, total, open, overdue] = await Promise.all([
+      prisma.bookLoan.findMany({
+        where,
+        orderBy: [{ returnedDate: { sort: 'desc', nulls: 'first' } }, { borrowedDate: 'desc' }, { loanId: 'desc' }],
+        skip: (paging.page - 1) * paging.limit,
+        take: paging.limit,
+        include: { book: { select: { titleEn: true, titleLo: true, author: true, coverUrl: true } } },
+      }),
+      prisma.bookLoan.count({ where }),
+      // For the summary boxes: counted over all the loans, not just this page.
+      prisma.bookLoan.count({ where: { studentId, returnedDate: null } }),
+      prisma.bookLoan.count({ where: { studentId, returnedDate: null, status: { not: 'lost' }, dueDate: { lt: today } } }),
+    ]);
+    const items = loans.map((l) => ({
+      ...l,
+      status: !l.returnedDate && l.status !== 'lost' && l.dueDate < today ? 'overdue' : l.status,
+    }));
+    return { items, total, summary: { open, overdue, total }, ...paging };
+  }
+
   // ─── Books ─────────────────────────────────────────────
   async listBooks(query: {
     search?: string;

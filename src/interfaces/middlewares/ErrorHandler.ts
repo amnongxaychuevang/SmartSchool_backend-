@@ -35,6 +35,8 @@ const ErrorHandler = (err, req, res, next) => {
   res.status(statusCode).json({
     success: false,
     message,
+    // A machine-readable reason the client can translate (set as `errorCode` on the error).
+    ...(err.errorCode && { code: err.errorCode, ...(err.errorData && { details: err.errorData }) }),
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack })
   });
 };

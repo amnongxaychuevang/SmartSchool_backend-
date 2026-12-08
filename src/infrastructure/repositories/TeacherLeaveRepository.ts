@@ -10,6 +10,7 @@ export interface TeacherLeaveInput {
   startDate: string;
   endDate: string;
   reason?: string | null;
+  documentUrl?: string;
 }
 
 const include = {
@@ -25,8 +26,15 @@ const include = {
 const fail = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
 
 class TeacherLeaveRepository {
-  async listMine(teacherUserId: number) {
-    return prisma.teacherLeave.findMany({ where: { teacherUserId }, orderBy: { startDate: 'desc' }, include });
+  async listMine(teacherUserId: number, paging?: { page: number; limit: number }) {
+    const where = { teacherUserId };
+    const orderBy = [{ startDate: 'desc' as const }, { leaveId: 'desc' as const }];
+    if (!paging) return prisma.teacherLeave.findMany({ where, orderBy, include });
+    const [items, total] = await Promise.all([
+      prisma.teacherLeave.findMany({ where, orderBy, include, skip: (paging.page - 1) * paging.limit, take: paging.limit }),
+      prisma.teacherLeave.count({ where }),
+    ]);
+    return { items, total, ...paging };
   }
 
   async create(teacherUserId: number, input: TeacherLeaveInput) {
@@ -39,7 +47,7 @@ class TeacherLeaveRepository {
     });
     if (overlap) throw fail('You already have a leave request covering these dates', 409);
     const leave = await prisma.teacherLeave.create({
-      data: { teacherUserId, leaveType: input.leaveType, startDate, endDate, reason: input.reason || null },
+      data: { teacherUserId, leaveType: input.leaveType, startDate, endDate, reason: input.reason || null, documentUrl: input.documentUrl || null },
       include,
     });
     this.notifyAdmins(leave).catch((err) => console.error('[TeacherLeave] Admin notification error:', err));

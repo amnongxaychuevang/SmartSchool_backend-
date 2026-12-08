@@ -20,6 +20,7 @@ export class ChatRepository {
             fullNameEn: true,
             fullNameLo: true,
             avatarUrl: true,
+            phoneNumber: true,
             role: { select: { code: true } },
           },
         },
@@ -29,6 +30,7 @@ export class ChatRepository {
             fullNameEn: true,
             fullNameLo: true,
             avatarUrl: true,
+            phoneNumber: true,
             role: { select: { code: true } },
           },
         },
@@ -82,8 +84,8 @@ export class ChatRepository {
         studentId: studentId ?? null,
       },
       include: {
-        teacher: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } },
-        parent: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } },
+        teacher: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true } },
+        parent: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true } },
         student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true } },
       },
     });
@@ -97,8 +99,8 @@ export class ChatRepository {
         studentId: studentId ?? null,
       },
       include: {
-        teacher: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } },
-        parent: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } },
+        teacher: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true } },
+        parent: { select: { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true } },
         student: { select: { studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true } },
       },
     });
@@ -207,7 +209,8 @@ export class ChatRepository {
    * lead or teach. Nobody else, so a conversation always has a real school link.
    */
   async getAvailableContacts(userId: number, portal: 'teacher' | 'parent') {
-    const person = { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true } as const;
+    // phoneNumber: teachers and parents may call each other from the chat (a school decision).
+    const person = { userId: true, fullNameEn: true, fullNameLo: true, avatarUrl: true, phoneNumber: true } as const;
     const currentClasses = { where: { leftAt: null } } as const;
 
     if (portal === 'parent') {
@@ -216,12 +219,13 @@ export class ChatRepository {
         select: {
           student: {
             select: {
-              studentId: true, fullNameEn: true, fullNameLo: true,
+              studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true, photoUrl: true,
               classStudents: {
                 ...currentClasses,
                 select: {
                   class: {
                     select: {
+                      classNameEn: true, classNameLo: true,
                       homeroomTeacher: { select: person },
                       classSubjects: { select: { teacher: { select: person }, subject: { select: { subjectNameEn: true, subjectNameLo: true } } } },
                     },
@@ -231,45 +235,85 @@ export class ChatRepository {
             },
           },
         },
+        orderBy: { student: { fullNameEn: 'asc' } },
       });
-      const teachers = new Map<number, any>();
+      // One entry per (teacher, child): a teacher of two of the children is listed for each,
+      // so the parent can open a separate conversation about each child.
+      const contacts: any[] = [];
       for (const { student } of links) {
-        const about = { studentId: student.studentId, studentName: student.fullNameEn, studentNameLo: student.fullNameLo };
+        const cls0 = student.classStudents[0]?.class;
+        const about = {
+          studentId: student.studentId,
+          studentName: student.fullNameEn,
+          studentNameLo: student.fullNameLo,
+          studentCode: student.studentCode,
+          studentPhotoUrl: student.photoUrl,
+          classNameEn: cls0?.classNameEn ?? null,
+          classNameLo: cls0?.classNameLo ?? null,
+        };
+        const byTeacher = new Map<number, any>();
         for (const { class: cls } of student.classStudents) {
-          if (cls.homeroomTeacher) teachers.set(cls.homeroomTeacher.userId, { ...cls.homeroomTeacher, role: 'Homeroom Teacher', ...about });
+          if (cls.homeroomTeacher) {
+            const entry = byTeacher.get(cls.homeroomTeacher.userId) ?? { ...cls.homeroomTeacher, ...about, subjects: [] };
+            entry.isHomeroom = true;
+            entry.role = 'Homeroom Teacher';
+            byTeacher.set(cls.homeroomTeacher.userId, entry);
+          }
           for (const cs of cls.classSubjects) {
-            if (cs.teacher && !teachers.has(cs.teacher.userId)) {
-              teachers.set(cs.teacher.userId, { ...cs.teacher, role: cs.subject ? `Subject: ${cs.subject.subjectNameEn}` : 'Teacher', ...about });
-            }
+            if (!cs.teacher) continue;
+            const entry = byTeacher.get(cs.teacher.userId) ?? { ...cs.teacher, ...about, isHomeroom: false, role: 'Teacher', subjects: [] };
+            if (cs.subject && !entry.subjects.some((s: any) => s.subjectNameEn === cs.subject!.subjectNameEn)) entry.subjects.push(cs.subject);
+            byTeacher.set(cs.teacher.userId, entry);
           }
         }
+        // Homeroom teacher first, then subject teachers by name.
+        contacts.push(...[...byTeacher.values()].sort((a, b) => Number(b.isHomeroom) - Number(a.isHomeroom) || a.fullNameEn.localeCompare(b.fullNameEn)));
       }
-      return [...teachers.values()];
+      return contacts;
     }
 
     // Teacher: classes they lead, plus classes where they teach a subject.
     const classes = await prisma.class.findMany({
       where: { OR: [{ homeroomTeacherId: userId }, { classSubjects: { some: { teacherId: userId } } }] },
       select: {
+        classId: true, classNameEn: true, classNameLo: true, homeroomTeacherId: true,
         classStudents: {
           ...currentClasses,
           select: {
             student: {
               select: {
-                studentId: true, fullNameEn: true, fullNameLo: true,
-                parentStudents: { select: { parent: { select: person } } },
+                studentId: true, studentCode: true, fullNameEn: true, fullNameLo: true,
+                parentStudents: { select: { relationship: true, parent: { select: person } } },
               },
             },
           },
         },
       },
     });
-    const parents = new Map<number, any>();
+    // The teacher's own homeroom class first, then by class name.
+    classes.sort((a, b) => Number(b.homeroomTeacherId === userId) - Number(a.homeroomTeacherId === userId)
+      || a.classNameEn.localeCompare(b.classNameEn, undefined, { numeric: true }));
+    // One entry per (parent, student), so a parent of two pupils can be reached about each.
+    const parents = new Map<string, any>();
     for (const cls of classes) {
-      for (const { student } of cls.classStudents) {
-        for (const { parent } of student.parentStudents) {
-          if (!parents.has(parent.userId)) {
-            parents.set(parent.userId, { ...parent, role: 'Parent', studentId: student.studentId, studentName: student.fullNameEn, studentNameLo: student.fullNameLo });
+      const students = [...cls.classStudents].sort((a, b) => a.student.fullNameEn.localeCompare(b.student.fullNameEn));
+      for (const { student } of students) {
+        for (const { parent, relationship } of student.parentStudents) {
+          const key = `${parent.userId}:${student.studentId}`;
+          if (!parents.has(key)) {
+            parents.set(key, {
+              ...parent,
+              role: 'Parent',
+              relationship,
+              studentId: student.studentId,
+              studentName: student.fullNameEn,
+              studentNameLo: student.fullNameLo,
+              studentCode: student.studentCode,
+              classId: cls.classId,
+              classNameEn: cls.classNameEn,
+              classNameLo: cls.classNameLo,
+              isHomeroom: cls.homeroomTeacherId === userId,
+            });
           }
         }
       }

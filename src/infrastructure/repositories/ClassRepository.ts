@@ -105,8 +105,28 @@ class ClassRepository {
     return [...new Set([...fromClasses, ...fromTerms].map((r) => r.academicYear))].sort().reverse();
   }
 
-  /** The homeroom teacher must be an active teacher; the name must be free in that year. */
+  /**
+   * The homeroom teacher must be an active teacher and homeroom teacher of no other
+   * class that year (one class each); the name must be free in that year.
+   */
   private async check(data, classId?: number) {
+    const before = classId
+      ? await prisma.class.findUnique({ where: { classId }, select: { homeroomTeacherId: true, academicYear: true } })
+      : null;
+    const homeroomId = data.homeroomTeacherId !== undefined ? data.homeroomTeacherId : before?.homeroomTeacherId;
+    if (homeroomId) {
+      const year = data.academicYear ?? before?.academicYear;
+      const other = await prisma.class.findFirst({
+        where: { homeroomTeacherId: homeroomId, academicYear: year, ...(classId ? { NOT: { classId } } : {}) },
+        select: { classId: true, classNameEn: true, classNameLo: true },
+      });
+      if (other) {
+        throw Object.assign(httpError(`This teacher is already the homeroom teacher of ${other.classNameEn} in ${year}`, 409), {
+          errorCode: 'HOMEROOM_TAKEN',
+          errorData: { classId: other.classId, classNameEn: other.classNameEn, classNameLo: other.classNameLo, academicYear: year },
+        });
+      }
+    }
     if (data.homeroomTeacherId) {
       const teacher = await prisma.teacher.findUnique({
         where: { userId: data.homeroomTeacherId },

@@ -38,6 +38,7 @@
     "nodemailer": "^10.1.7",
     "sharp": "^0.35.4",
     "socket.io": "^4.8.3",
+    "web-push": "^3.6.7",
     "xlsx": "^0.18.5",
     "zod": "^4.6.5"
   },
@@ -50,6 +51,7 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^26.1.0",
     "@types/nodemailer": "^8.0.2",
+    "@types/web-push": "^3.6.4",
     "nodemon": "^3.1.14",
     "prisma": "5.22.0",
     "ts-node": "^10.9.2",

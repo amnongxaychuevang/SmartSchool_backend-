@@ -1,3 +1,4 @@
+import { pageQuerySchema } from '../validators/schemas';
 import teacherLeaveRepository from '../../infrastructure/repositories/TeacherLeaveRepository';
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
@@ -7,6 +8,9 @@ class TeacherLeaveController {
   // ── Teacher portal ──
   async listMine(req, res, next) {
     try {
+      const { page, limit } = pageQuerySchema.parse(req.query);
+      // With ?page: one page ({ items, total }); without: every leave, as before.
+      if (page) return res.json({ success: true, data: await teacherLeaveRepository.listMine(req.user.userId, { page, limit: limit ?? 20 }) });
       res.json({ success: true, data: { leaves: await teacherLeaveRepository.listMine(req.user.userId) } });
     } catch (error) {
       next(error);

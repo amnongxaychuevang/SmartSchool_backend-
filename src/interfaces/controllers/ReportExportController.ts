@@ -5,6 +5,7 @@ import walletRepository from '../../infrastructure/repositories/WalletRepository
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import GetAttendanceReport from '../../application/use-cases/reports/GetAttendanceReport';
 import punctualityRepository from '../../infrastructure/repositories/PunctualityRepository';
+import periodAttendanceRepository from '../../infrastructure/repositories/PeriodAttendanceRepository';
 import settingsRepository from '../../infrastructure/repositories/SettingsRepository';
 import { readAttendanceScanSettings } from '../../domain/attendanceScan';
 import { getCurrentAcademicYear } from '../../infrastructure/repositories/AcademicYear';
@@ -19,9 +20,14 @@ const num = (v: unknown) => Number(v ?? 0);
 const pick = (lang: ExportLang, lo?: string | null, en?: string | null) => (lang === 'lo' ? lo || en : en || lo) || '';
 const date = (d?: Date | null) => (d ? schoolDateString(d) : '');
 const time = (d: Date) => new Date(d.getTime() + 7 * 3600e3).toISOString().slice(11, 16); // school clock HH:MM
+// A timetable TIME column already holds the wall-clock time (no zone shift).
+const clock = (d: Date) => new Date(d).toISOString().slice(11, 16);
 const L = (lo: string, en: string) => ({ lo, en });
 const ATT_STATUS: Record<string, { lo: string; en: string }> = {
   absent: L('ຂາດຮຽນ', 'Absent'), excused: L('ລາພັກ', 'Excused'), unrecorded: L('ບໍ່ມີບັນທຶກ', 'Unrecorded'),
+};
+const LESSON_STATUS: Record<string, { lo: string; en: string }> = {
+  present: L('ມາຮຽນ', 'Present'), absent: L('ຂາດ', 'Absent'), late: L('ມາຊ້າ', 'Late'), excused: L('ລາພັກ', 'Excused'),
 };
 const METHOD = { cash: L('ເງິນສົດ', 'Cash'), bank_transfer: L('ໂອນ', 'Transfer') } as const;
 const getAttendanceReport = new GetAttendanceReport();
@@ -56,6 +62,47 @@ class ReportExportController {
           { header: L('ສະຖານະ', 'Status'), value: (a) => ATT_STATUS[a.status]?.[lang] ?? a.status, width: 12 },
           { header: L('ເຫດຜົນ', 'Reason'), value: (a) => a.leaveReason, width: 28 },
           { header: L('ແຈ້ງຜູ້ປົກຄອງ', 'Parent notice'), value: (a) => a.notification, width: 14 },
+        ],
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /reports/lesson-attendance/export?from&to&classId&status&skipped — the "by lesson" tab's rows.
+  async lessonAttendance(req, res, next) {
+    try {
+      const lang = exportLang(req);
+      const q = req.query;
+      const skippedOnly = q.skipped === '1' || q.skipped === 'true';
+      const result = await periodAttendanceRepository.lessonPage({
+        from: String(q.from),
+        to: String(q.to),
+        classId: q.classId ? Number(q.classId) : undefined,
+        status: q.status || undefined,
+        skippedOnly,
+        page: 1,
+        limit: MAX_ROWS + 1,
+      });
+      const isSkipped = (r) => r.status === 'absent' && (r.day?.status === 'present' || r.day?.status === 'late');
+      await send(req, res, {
+        report: 'lesson_attendance',
+        file: `lesson-attendance-${q.from}-${q.to}${skippedOnly ? '-skipped' : ''}`,
+        sheet: L('ເຂົ້າຮຽນຕາມວິຊາ', 'Lesson attendance'),
+        lang,
+        rows: result.items,
+        columns: [
+          { header: L('ວັນທີ', 'Date'), value: (r) => date(r.date), width: 12 },
+          { header: L('ເວລາ', 'Time'), value: (r) => (r.periodEnd ? `${clock(r.periodStart)}-${clock(r.periodEnd)}` : clock(r.periodStart)), width: 12 },
+          { header: L('ລະຫັດນັກຮຽນ', 'Student code'), value: (r) => r.student.studentCode, width: 16 },
+          { header: L('ນັກຮຽນ', 'Student'), value: (r) => pick(lang, r.student.fullNameLo, r.student.fullNameEn), width: 26 },
+          { header: L('ຫ້ອງຮຽນ', 'Class'), value: (r) => pick(lang, r.class.classNameLo, r.class.classNameEn), width: 10 },
+          { header: L('ວິຊາ', 'Subject'), value: (r) => pick(lang, r.subject.subjectNameLo, r.subject.subjectNameEn), width: 20 },
+          { header: L('ອາຈານ', 'Teacher'), value: (r) => (r.teacher ? pick(lang, r.teacher.fullNameLo, r.teacher.fullNameEn) : ''), width: 22 },
+          { header: L('ສະຖານະ', 'Status'), value: (r) => LESSON_STATUS[r.status]?.[lang] ?? r.status, width: 12 },
+          { header: L('ສະຖານະມື້ນັ້ນ', 'That day'), value: (r) => (r.day ? LESSON_STATUS[r.day.status]?.[lang] ?? r.day.status : ''), width: 14 },
+          { header: L('ເຂົ້າໂຮງຮຽນ', 'Gate in'), value: (r) => (r.day?.firstCheckIn ? time(new Date(r.day.firstCheckIn)) : ''), width: 12 },
+          { header: L('ໜີຮຽນ', 'Skipped'), value: (r) => (isSkipped(r) ? L('ແມ່ນ', 'Yes')[lang] : ''), width: 10 },
         ],
       });
     } catch (error) {

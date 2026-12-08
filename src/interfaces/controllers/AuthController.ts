@@ -6,10 +6,13 @@ import refreshTokenRepository from '../../infrastructure/repositories/RefreshTok
 import auditLogRepository from '../../infrastructure/repositories/AuditLogRepository';
 import roleRepository from '../../infrastructure/repositories/RoleRepository';
 import ChangePasswordUseCase from '../../application/use-cases/auth/ChangePasswordUseCase';
+import UpdateMyProfileUseCase from '../../application/use-cases/auth/UpdateMyProfileUseCase';
 import PasswordResetUseCase from '../../application/use-cases/auth/PasswordResetUseCase';
 import passwordResetRepository from '../../infrastructure/repositories/PasswordResetRepository';
 import whatsAppService from '../../infrastructure/notifications/WhatsAppService';
 import emailService from '../../infrastructure/notifications/EmailService';
+import { savePhoto, removePhoto } from '../../infrastructure/storage/PhotoStorage';
+import myProfileRepository from '../../infrastructure/repositories/MyProfileRepository';
 
 // The client needs to know which portal the user belongs to and what they may do
 // there (to route them and to show only the menus they can use). The server still
@@ -31,6 +34,7 @@ const loginUseCase = new LoginUseCase(userRepository, refreshTokenRepository);
 const getMeUseCase = new GetMeUseCase(userRepository);
 const refreshTokenUseCase = new RefreshTokenUseCase(userRepository, refreshTokenRepository);
 const changePasswordUseCase = new ChangePasswordUseCase(userRepository);
+const updateMyProfileUseCase = new UpdateMyProfileUseCase(userRepository);
 // On a dev machine the reset flow works without WhatsApp/email: the code is
 // echoed to the server console instead (never in production).
 const devEcho = process.env.NODE_ENV !== 'production';
@@ -111,6 +115,72 @@ class AuthController {
   }
 
   // POST /auth/change-password — the signed-in user sets a new password.
+  /** The signed-in user replaces their own profile photo (parent/teacher app → Profile). */
+  async uploadMyPhoto(req, res, next) {
+    let saved: string | null = null;
+    try {
+      if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+      const before = await userRepository.findById(req.user.userId);
+      if (!before) return res.status(404).json({ success: false, message: 'User not found' });
+      saved = await savePhoto(req.file.buffer, 'avatars');
+      await userRepository.update(req.user.userId, { avatarUrl: saved });
+      await removePhoto(before.avatarUrl);
+      auditLogRepository.log({ userId: req.user.userId, action: 'update', entityType: 'user_avatar', entityId: req.user.userId, ipAddress: req.ip });
+      const user = await getMeUseCase.execute(req.user.userId);
+      res.json({ success: true, data: { user: await withAccess(user) } });
+    } catch (error) {
+      await removePhoto(saved); // don't leave an orphan file if the DB update failed
+      next(error);
+    }
+  }
+
+  /** GET /auth/me/details — the school's record of the signed-in teacher or parent (read-only). */
+  async myDetails(req, res, next) {
+    try {
+      const portal = (await roleRepository.accessFor(req.user.role))?.portal;
+      const details = portal === 'teacher'
+        ? await myProfileRepository.teacherDetails(req.user.userId)
+        : portal === 'parent'
+          ? await myProfileRepository.parentDetails(req.user.userId)
+          : null;
+      res.json({ success: true, data: { portal: portal ?? null, details } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** The signed-in user edits their own names, phone and email (parent/teacher app → Profile). */
+  async updateMe(req, res, next) {
+    try {
+      const { fullNameLo, fullNameEn, phoneNumber, email, currentPassword, ...record } = req.body;
+      // The login details first (it checks the password); then the personal part of the record.
+      await updateMyProfileUseCase.execute(req.user.userId, { fullNameLo, fullNameEn, phoneNumber, email, currentPassword });
+      const portal = (await roleRepository.accessFor(req.user.role))?.portal;
+      if (portal === 'teacher' || portal === 'parent') await myProfileRepository.updateOwnRecord(req.user.userId, portal, record);
+      auditLogRepository.log({ userId: req.user.userId, action: 'update', entityType: 'user_profile', entityId: req.user.userId, ipAddress: req.ip });
+      const user = await getMeUseCase.execute(req.user.userId);
+      res.json({ success: true, data: { user: await withAccess(user) } });
+    } catch (error) {
+      if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+      next(error);
+    }
+  }
+
+  /** The signed-in user removes their own profile photo. */
+  async deleteMyPhoto(req, res, next) {
+    try {
+      const before = await userRepository.findById(req.user.userId);
+      if (!before) return res.status(404).json({ success: false, message: 'User not found' });
+      await userRepository.update(req.user.userId, { avatarUrl: null });
+      await removePhoto(before.avatarUrl);
+      auditLogRepository.log({ userId: req.user.userId, action: 'delete', entityType: 'user_avatar', entityId: req.user.userId, ipAddress: req.ip });
+      const user = await getMeUseCase.execute(req.user.userId);
+      res.json({ success: true, data: { user: await withAccess(user) } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async changePassword(req, res, next) {
     try {
       const { currentPassword, newPassword } = req.body;

@@ -122,6 +122,25 @@ export class BehaviorRepository {
     };
   }
 
+  /** One page of a student's merit/demerit records, newest first. */
+  async getStudentRecordsPage(studentId: number, paging: { page: number; limit: number }, search?: string) {
+    const where = {
+      studentId,
+      ...(search ? { OR: [{ titleLo: { contains: search } }, { titleEn: { contains: search } }, { description: { contains: search } }] } : {}),
+    };
+    const [items, total] = await Promise.all([
+      prisma.behaviorRecord.findMany({
+        where,
+        orderBy: [{ incidentDate: 'desc' }, { recordId: 'desc' }],
+        skip: (paging.page - 1) * paging.limit,
+        take: paging.limit,
+        include: { category: true },
+      }),
+      prisma.behaviorRecord.count({ where }),
+    ]);
+    return { items, total, ...paging };
+  }
+
   async getStudentConduct(studentId: number) {
     const [student, records] = await Promise.all([
       prisma.student.findUnique({

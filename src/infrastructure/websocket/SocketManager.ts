@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import prisma from '../database/PrismaClient';
 import roleRepository from '../repositories/RoleRepository';
 import DashboardEvents from './DashboardEvents';
+import webPushService from '../notifications/WebPushService';
 import type { Permission } from '../../domain/permissions';
 
 let activeSocketManager: SocketManager | null = null;
@@ -138,6 +139,8 @@ class SocketManager {
   /** Sends to every connected user (all sockets are signed in): school-wide notices only. */
   toAll(event: string, payload: any) {
     this.io.emit(event, payload);
+    // Notices also reach phones where EduSmart is closed (Web Push; notice and chat events only).
+    if (webPushService.isPushEvent(event)) void webPushService.notifyAll(event, payload);
   }
 
   /** Sends to one room (bus:<routeId>, chat:<id>, ...). */
@@ -148,6 +151,8 @@ class SocketManager {
   /** Sends to every socket of one user (in-app notifications). */
   toUser(userId: number | string, event: string, payload: any) {
     this.io.to(`user:${userId}`).emit(event, payload);
+    const id = Number(userId);
+    if (webPushService.isPushEvent(event) && Number.isInteger(id)) void webPushService.notifyUsers([id], event, payload);
   }
 }
 

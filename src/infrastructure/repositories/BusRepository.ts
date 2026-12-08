@@ -136,6 +136,33 @@ export class BusRepository {
     return { assignment, logs };
   }
 
+  /** One page of a student's bus log (boarding / alighting), newest first. */
+  async getStudentBusLogs(studentId: number, paging: { page: number; limit: number }, search?: string) {
+    const where = {
+      studentId,
+      ...(search ? { OR: [
+        { location: { contains: search } },
+        { vehicle: { plateNumber: { contains: search } } },
+        { route: { routeNameLo: { contains: search } } },
+        { route: { routeNameEn: { contains: search } } },
+      ] } : {}),
+    };
+    const [items, total] = await Promise.all([
+      prisma.busLog.findMany({
+        where,
+        orderBy: [{ logTime: 'desc' }, { logId: 'desc' }],
+        skip: (paging.page - 1) * paging.limit,
+        take: paging.limit,
+        include: {
+          vehicle: { select: { plateNumber: true } },
+          route: { select: { routeNameEn: true, routeNameLo: true } },
+        },
+      }),
+      prisma.busLog.count({ where }),
+    ]);
+    return { items, total, ...paging };
+  }
+
   // ─── Bus Students ──────────────────────────────────────
   async listBusStudents(routeId?: number) {
     const where: any = {};

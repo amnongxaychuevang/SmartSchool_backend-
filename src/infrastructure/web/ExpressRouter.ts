@@ -24,6 +24,7 @@ import cardController from '../../interfaces/controllers/CardController';
 import topUpController from '../../interfaces/controllers/TopUpController';
 import shopController from '../../interfaces/controllers/ShopController';
 import notificationController from '../../interfaces/controllers/NotificationController';
+import pushController from '../../interfaces/controllers/PushController';
 import spendingLimitController from '../../interfaces/controllers/SpendingLimitController';
 import settingsController from '../../interfaces/controllers/SettingsController';
 import roleController from '../../interfaces/controllers/RoleController';
@@ -60,12 +61,13 @@ import validate from '../../interfaces/middlewares/validate';
 import uploadImage from '../../interfaces/middlewares/uploadImage';
 import uploadPdf from '../../interfaces/middlewares/uploadPdf';
 import uploadAssignment from '../../interfaces/middlewares/uploadAssignment';
-import { saveSlip, savePaymentQr } from '../../infrastructure/storage/PhotoStorage';
+import { saveSlip, savePaymentQr, saveLeaveDocument } from '../../infrastructure/storage/PhotoStorage';
 import {
   loginSchema, refreshTokenSchema, logoutSchema, attendanceScanSchema, attendanceTodayQuerySchema, manualEntrySchema, manualEntryStudentQuerySchema,
-  changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
+  changePasswordSchema,
+  updateMyProfileSchema, forgotPasswordSchema, resetPasswordSchema, walletRefundSchema,
   promotionPreviewSchema, promotionApplySchema, calendarQuerySchema, schoolEventSchema, publicHolidayImportSchema,
-  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
+  dailyAttendanceQuerySchema, dailyAttendanceSaveSchema, periodDayQuerySchema, periodAttendanceSaveSchema, lessonReportQuerySchema, dismissalListQuerySchema, dismissalSaveSchema, attendanceReportQuerySchema, punctualityReportQuerySchema, absenceNotifySchema,
   walletProcessSchema, shopProductCreateSchema, shopProductUpdateSchema, shopPayoutCreateSchema, shopPayoutDayQuerySchema, shopPayoutLedgerQuerySchema, shopStatementQuerySchema, posTodaySalesQuerySchema, shopCategoryCreateSchema, shopCategoryUpdateSchema, walletTopUpSchema, walletStatusUpdateSchema,
   topUpCreateSchema, topUpRejectSchema,
   studentCreateSchema, studentUpdateSchema,
@@ -74,10 +76,10 @@ import {
   parentCreateSchema, parentUpdateSchema,
   classCreateSchema, classUpdateSchema,
   subjectCreateSchema, subjectUpdateSchema,
-  gradeCreateSchema, gradeUpdateSchema,
+  gradeCreateSchema, gradeUpdateSchema, gradeSheetQuerySchema, gradeSheetSaveSchema,
   cardCreateSchema, cardUpdateSchema,
   shopCreateSchema, shopUpdateSchema, shopSellerOptionsQuerySchema, shopRentalPaymentCreateSchema, recordShopRentalPaymentSchema,
-  notificationCreateSchema,
+  notificationCreateSchema, pushSubscribeSchema, pushUnsubscribeSchema, childAttendanceQuerySchema, pageQuerySchema,
   spendingLimitUpsertSchema,
   leaveRequestCreateSchema, leaveRequestStatusUpdateSchema,
   announcementCreateSchema, announcementUpdateSchema,
@@ -190,6 +192,13 @@ router.get('/modules', AuthMiddleware.verifyToken, async (req, res, next) => {
 // ─── Auth ───────────────────────────────────────────────
 router.post('/auth/login', loginLimiter, validate(loginSchema), authController.login);
 router.get('/auth/me', AuthMiddleware.verifyToken, authController.me);
+// The school's record of the signed-in teacher/parent, for their Profile screen (no salary; bank number masked).
+router.get('/auth/me/details', AuthMiddleware.verifyToken, authController.myDetails);
+// Everyone may change their own profile photo (the app's Profile screen).
+router.post('/auth/me/photo', AuthMiddleware.verifyToken, uploadImage('photo'), authController.uploadMyPhoto);
+router.delete('/auth/me/photo', AuthMiddleware.verifyToken, authController.deleteMyPhoto);
+// …and their own names, phone and email (phone/email are login names: the password is asked; rate-limited like password changes).
+router.put('/auth/me', AuthMiddleware.verifyToken, loginLimiter, validate(updateMyProfileSchema), authController.updateMe);
 // No verifyToken here by design — the refresh token itself is the credential
 // (the access token that would normally satisfy verifyToken has, by definition,
 // just expired when a client needs to call this).
@@ -268,15 +277,22 @@ router.delete('/parents/:id/photo', AuthMiddleware.verifyToken, AuthMiddleware.a
 // ─── Parents (Parent Portal) ────────────────────────────
 router.get('/parents/me/announcements', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getAnnouncements);
 router.get('/parents/me/children', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getMyChildren);
+// Attendance page: every child of this parent (or ?studentId=one of them), by month, paged.
+router.get('/parents/me/lesson-attendance', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(childAttendanceQuerySchema, 'query'), parentController.getMyLessonAttendance);
+router.get('/parents/me/attendance', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(childAttendanceQuerySchema, 'query'), parentController.getMyAttendance);
 router.get('/parents/me/payment-info', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getPaymentInfo);
-router.get('/parents/me/children/:studentId/attendance', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildAttendance);
+router.get('/parents/me/children/:studentId/attendance', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(childAttendanceQuerySchema, 'query'), parentController.getChildAttendance);
 router.get('/parents/me/children/:studentId/grades', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildGrades);
 router.get('/parents/me/children/:studentId/wallet', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildWallet);
+router.get('/parents/me/children/:studentId/wallet/transactions', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(pageQuerySchema, 'query'), parentController.getChildWalletTransactions);
 router.get('/parents/me/children/:studentId/behavior', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildBehavior);
+router.get('/parents/me/children/:studentId/behavior/records', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(pageQuerySchema, 'query'), parentController.getChildBehaviorRecords);
+router.get('/parents/me/children/:studentId/transport/logs', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(pageQuerySchema, 'query'), parentController.getChildBusLogs);
 router.get('/parents/me/children/:studentId/transport', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildTransport);
 router.get('/parents/me/children/:studentId/library', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildLibrary);
 router.get('/parents/me/children/:studentId/assignments', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildAssignments);
 router.get('/parents/me/children/:studentId/schedule', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getChildSchedule);
+router.get('/parents/me/leave-requests', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getAllLeaveRequests);
 router.get('/parents/me/children/:studentId/leave-requests', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getLeaveRequests);
 router.post('/parents/me/children/:studentId/leave-requests', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), validate(leaveRequestCreateSchema), parentController.createLeaveRequest);
 router.get('/parents/me/children/:studentId/spending-limits', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent']), parentController.getSpendingLimits);
@@ -335,7 +351,12 @@ router.get('/attendance/dismissals', AuthMiddleware.verifyToken, AuthMiddleware.
 router.post('/attendance/dismissals', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dismissalSaveSchema), attendanceController.saveDismissal);
 router.delete('/attendance/dismissals/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), attendanceController.deleteDismissal);
 router.get('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceQuerySchema, 'query'), attendanceController.listDaily);
-router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(dailyAttendanceSaveSchema), attendanceController.saveDaily);
+// The day's status comes from the gate (card taps, leave, the cut-off); only the office corrects it.
+router.put('/attendance/daily', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), validate(dailyAttendanceSaveSchema), attendanceController.saveDaily);
+// Period (per-lesson) registers: each subject teacher marks their own lessons.
+router.get('/attendance/periods', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['teacher']), validate(periodDayQuerySchema, 'query'), attendanceController.listPeriods);
+router.get('/attendance/periods/:scheduleId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(periodDayQuerySchema, 'query'), attendanceController.getPeriod);
+router.put('/attendance/periods/:scheduleId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage', ['teacher']), validate(periodAttendanceSaveSchema), attendanceController.savePeriod);
 router.post('/attendance/auto-absence/run', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), attendanceController.runAutoAbsence);
 
 // ─── Wallet (shop purchase) ─────────────────────────────
@@ -388,6 +409,8 @@ router.delete('/class-subjects/:id', AuthMiddleware.verifyToken, AuthMiddleware.
 
 // ─── Grades (Admin/Teacher) ─────────────────────────────
 router.get('/grades', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.view', ['teacher']), gradeController.list);
+router.get('/grades/sheet', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.view', ['teacher']), validate(gradeSheetQuerySchema, 'query'), gradeController.sheet);
+router.put('/grades/sheet', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.manage', ['teacher']), validate(gradeSheetSaveSchema), gradeController.saveSheet);
 router.get('/grade-types', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.view', ['teacher']), gradeController.listGradeTypes);
 router.post('/grades', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.manage', ['teacher']), validate(gradeCreateSchema), gradeController.create);
 router.put('/grades/:id', AuthMiddleware.verifyToken, AuthMiddleware.authorize('grades.manage', ['teacher']), validate(gradeUpdateSchema), gradeController.update);
@@ -411,6 +434,17 @@ router.post('/uploads/slip', AuthMiddleware.verifyToken, AuthMiddleware.requireR
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
     const url = await saveSlip(req.file.buffer);
+    res.json({ success: true, data: { url } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// A medical certificate (photo) for a leave request: a parent's for a child, or a teacher's own.
+router.post('/uploads/leave-document', AuthMiddleware.verifyToken, AuthMiddleware.requireRole(['parent', 'teacher']), uploadImage('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+    const url = await saveLeaveDocument(req.file.buffer);
     res.json({ success: true, data: { url } });
   } catch (error) {
     next(error);
@@ -444,6 +478,13 @@ router.get('/notifications/my', AuthMiddleware.verifyToken, notificationControll
 router.get('/notifications/unread-count', AuthMiddleware.verifyToken, notificationController.getUnreadCount);
 router.put('/notifications/:id/read', AuthMiddleware.verifyToken, notificationController.markRead);
 router.put('/notifications/read-all', AuthMiddleware.verifyToken, notificationController.markAllRead);
+// Own notifications only. '/read' before '/:id'.
+router.delete('/notifications/read', AuthMiddleware.verifyToken, notificationController.clearRead);
+router.delete('/notifications/:id', AuthMiddleware.verifyToken, notificationController.remove);
+// Phone notifications while EduSmart is closed (Web Push): any signed-in user, for their own device.
+router.get('/push/public-key', AuthMiddleware.verifyToken, pushController.publicKey);
+router.post('/push/subscribe', AuthMiddleware.verifyToken, validate(pushSubscribeSchema), pushController.subscribe);
+router.post('/push/unsubscribe', AuthMiddleware.verifyToken, validate(pushUnsubscribeSchema), pushController.unsubscribe);
 
 // ─── Spending Limits ────────────────────────────────────
 router.get('/spending-limits/:studentId', AuthMiddleware.verifyToken, AuthMiddleware.authorize('finance.view', ['parent']), spendingLimitController.getByStudent);
@@ -488,6 +529,7 @@ router.delete('/academic-terms/:id', AuthMiddleware.verifyToken, AuthMiddleware.
 const reportExport = [AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.export')];
 router.get('/reports/attendance/export', ...reportExport, reportExportController.attendance);
 router.get('/reports/punctuality/export', ...reportExport, reportExportController.punctuality);
+router.get('/reports/lesson-attendance/export', ...reportExport, validate(lessonReportQuerySchema, 'query'), reportExportController.lessonAttendance);
 router.get('/reports/grades/export', ...reportExport, reportExportController.grades);
 router.get('/reports/wallet/export', ...reportExport, reportExportController.wallet);
 router.get('/reports/fees/export', ...reportExport, reportExportController.fees);
@@ -496,6 +538,7 @@ router.get('/reports/daily-cash/export', ...reportExport, reportExportController
 router.get('/reports/class-results/export', ...reportExport, reportExportController.classResults);
 router.get('/reports/students', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), schoolReportController.studentStats);
 
+router.get('/reports/lesson-attendance', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), validate(lessonReportQuerySchema, 'query'), attendanceController.lessonReport);
 router.get('/reports/attendance', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), validate(attendanceReportQuerySchema, 'query'), reportController.attendance);
 router.get('/reports/punctuality', AuthMiddleware.verifyToken, AuthMiddleware.authorize('reports.view'), validate(punctualityReportQuerySchema, 'query'), reportController.punctuality);
 router.post('/reports/attendance/notify', AuthMiddleware.verifyToken, AuthMiddleware.authorize('attendance.manage'), validate(absenceNotifySchema), reportController.notifyAbsence);
@@ -622,6 +665,7 @@ router.get('/chat/conversations', AuthMiddleware.verifyToken, chatController.lis
 router.post('/chat/conversations', AuthMiddleware.verifyToken, chatController.getOrCreate);
 router.get('/chat/conversations/:id/messages', AuthMiddleware.verifyToken, chatController.getMessages);
 router.post('/chat/conversations/:id/messages', AuthMiddleware.verifyToken, chatController.sendMessage);
+router.post('/chat/conversations/:id/attachments', AuthMiddleware.verifyToken, uploadImage('file'), chatController.uploadAttachment);
 router.put('/chat/conversations/:id/read', AuthMiddleware.verifyToken, chatController.markRead);
 router.get('/chat/contacts', AuthMiddleware.verifyToken, chatController.getContacts);
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GRADE_MAX, GRADE_MIN } from "../../domain/gradeScale";
 import { BLOOD_TYPES } from "../../domain/bloodTypes";
 import { ALL_PERMISSIONS } from "../../domain/permissions";
 import { LAO_PHONE_PATTERN, normalizeLaoPhone } from "../../domain/phone";
@@ -40,6 +41,23 @@ export const manualEntryStudentQuerySchema = z.object({
 export const attendanceTodayQuerySchema = z.object({
   gate: z.string().trim().max(50).optional(),
   manual: z.enum(['1', 'true']).optional(),
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+// One page of a list (newest first): page from 1, up to 100 rows.
+export const pageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  // Free-text filter, for lists that offer one.
+  search: z.string().trim().max(100).optional(),
+});
+
+// A parent's attendance page: one child (studentId) or all their children, optional month, paging.
+export const childAttendanceQuerySchema = z.object({
+  studentId: z.coerce.number().int().positive().optional(),
+  status: z.enum(['present', 'late', 'absent', 'excused']).optional(),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Expected YYYY-MM").optional(),
   page: z.coerce.number().int().min(1).max(1000).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -119,6 +137,32 @@ export const dailyAttendanceSaveSchema = z.object({
       }),
     )
     .min(1),
+});
+
+// Period (per-lesson) attendance: a teacher's day, and one lesson's register.
+export const periodDayQuerySchema = z.object({ date: isoDate });
+// Admin report: lesson records over a range of days (at most ~2 months).
+export const lessonReportQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  classId: z.coerce.number().int().positive().optional(),
+  status: z.enum(["present", "absent", "late", "excused"]).optional(),
+  skipped: z.enum(["1", "true"]).optional(),
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+}).refine((q) => q.from <= q.to && (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= 62, { message: "Choose a range of up to 2 months" });
+export const periodAttendanceSaveSchema = z.object({
+  date: isoDate,
+  records: z
+    .array(
+      z.object({
+        studentId: z.coerce.number().int().positive(),
+        status: z.enum(["present", "absent", "late", "excused"]),
+        note: z.string().max(255).optional(),
+      }),
+    )
+    .min(1)
+    .max(200),
 });
 
 // ─── Wallet purchase — the money-moving endpoint, validate strictly ───
@@ -292,6 +336,24 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(100),
   newPassword: z.string().min(6).max(100),
 });
+// A signed-in user edits their own details; send only what changes. Phone/email are login
+// names: changing either needs currentPassword (checked in UpdateMyProfileUseCase).
+export const updateMyProfileSchema = z.object({
+  fullNameLo: z.string().trim().min(1).max(150).optional(),
+  fullNameEn: z.string().trim().min(1).max(150).optional(),
+  phoneNumber: laoPhone,
+  email: z.preprocess((v) => (typeof v === "string" && !v.trim() ? null : typeof v === "string" ? v.trim().toLowerCase() : v), z.email().max(150).nullable()).optional(),
+  currentPassword: z.string().min(1).max(100).optional(),
+  // The personal part of the teacher/parent record (work and bank details stay with the office).
+  gender: z.enum(["male", "female", "other"]).nullable().optional(),
+  occupation: z.string().trim().max(150).nullable().optional(),
+  emergencyContact: laoPhone,
+  provinceId: z.coerce.number().int().positive().nullable().optional(),
+  districtId: z.coerce.number().int().positive().nullable().optional(),
+  village: z.string().trim().max(100).nullable().optional(),
+  unit: z.string().trim().max(50).nullable().optional(),
+  address: z.string().trim().max(255).nullable().optional(),
+});
 export const forgotPasswordSchema = z.object({
   identifier: z.string().trim().min(3).max(150),
 });
@@ -447,10 +509,13 @@ export const subjectCreateSchema = z.object(subjectBase);
 export const subjectUpdateSchema = z.object(subjectBase).partial();
 
 // ─── Grades ─────────────────────────────────────────────
+// Scores are out of 10 (GRADE_MIN–GRADE_MAX); a full mark other than 10 is refused.
+const gradeScore = z.coerce.number().min(GRADE_MIN).max(GRADE_MAX);
+const gradeFullMark = z.coerce.number().refine((v) => v === GRADE_MAX, { message: `Full mark must be ${GRADE_MAX}` });
 const gradeBase = {
   gradeTypeId: z.coerce.number().int().positive().optional(),
-  score: z.coerce.number().min(0).optional(),
-  maxScore: z.coerce.number().positive().optional(),
+  score: gradeScore.optional(),
+  maxScore: gradeFullMark.optional(),
   gradeMonth: z
     .string()
     .regex(/^\d{4}-\d{2}$/, "Expected YYYY-MM")
@@ -502,6 +567,24 @@ export const classSubjectUpdateSchema = z.object({
   teacherId: z.coerce.number().int().positive().nullable(),
 });
 export const gradeUpdateSchema = z.object(gradeBase).partial();
+
+// A grade sheet = one class subject + grade type + month (both optional).
+const gradeSheetKey = {
+  classSubjectId: z.coerce.number().int().positive(),
+  gradeTypeId: z.coerce.number().int().positive().nullable().optional(),
+  gradeMonth: z.string().regex(/^\d{4}-\d{2}$/, 'Expected YYYY-MM').nullable().optional(),
+};
+export const gradeSheetQuerySchema = z.object(gradeSheetKey);
+export const gradeSheetSaveSchema = z.object({
+  ...gradeSheetKey,
+  maxScore: gradeFullMark.default(GRADE_MAX),
+  isPublished: z.boolean(),
+  entries: z.array(z.object({
+    studentId: z.coerce.number().int().positive(),
+    score: gradeScore,
+    remarks: z.string().trim().max(500).nullable().optional(),
+  })).min(1).max(500),
+});
 
 // ─── Cards ──────────────────────────────────────────────
 export const cardCreateSchema = z.object({
@@ -590,6 +673,19 @@ export const expenseCreateSchema = z.object({
 export const expenseUpdateSchema = expenseCreateSchema.partial();
 
 // ─── Notifications ──────────────────────────────────────
+// A browser's push subscription (PushSubscription.toJSON()); the endpoint is the push service's https URL.
+export const pushSubscribeSchema = z.object({
+  endpoint: z.string().url().startsWith('https://').max(512),
+  keys: z.object({
+    p256dh: z.string().min(1).max(255),
+    auth: z.string().min(1).max(255),
+  }),
+});
+
+export const pushUnsubscribeSchema = z.object({
+  endpoint: z.string().min(1).max(512),
+});
+
 export const notificationCreateSchema = z.object({
   recipientUserId: z.coerce.number().int().positive(),
   studentId: z.coerce.number().int().positive().optional(),
@@ -627,7 +723,8 @@ export const leaveRequestCreateSchema = z.object({
   startDate: z.coerce.date(),
   endDate: z.coerce.date(),
   reason: z.string().optional(),
-  documentUrl: z.string().max(255).optional(),
+  // Only a file this server stored through /uploads/leave-document.
+  documentUrl: z.string().max(255).regex(/^\/uploads\/leave-docs\/[\w-]+\.webp$/).optional().or(z.literal('')),
 });
 export const leaveRequestStatusUpdateSchema = z.object({
   status: z.enum(["approved", "rejected"]),
@@ -858,6 +955,8 @@ export const teacherLeaveCreateSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   reason: z.string().max(2000).nullable().optional(),
+  // Only a file this server stored through /uploads/leave-document.
+  documentUrl: z.string().max(255).regex(/^\/uploads\/leave-docs\/[\w-]+\.webp$/).optional().or(z.literal('')),
 });
 
 export const teacherLeaveDecisionSchema = z.object({

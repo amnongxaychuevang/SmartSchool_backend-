@@ -97,6 +97,26 @@ class NotificationRepository {
       data: { isRead: true, readAt: new Date() },
     });
   }
+
+  /** The user deletes one of their own notifications; returns how many rows went (0 or 1). */
+  async deleteForUser(notificationId: number, userId: number) {
+    const { count } = await prisma.notification.deleteMany({ where: { notificationId, recipientUserId: userId } });
+    return count;
+  }
+
+  /** The user clears everything they have already read. */
+  async deleteReadForUser(userId: number) {
+    const { count } = await prisma.notification.deleteMany({ where: { recipientUserId: userId, isRead: true } });
+    return count;
+  }
+
+  /** Daily clean-up: read ones past readBefore, and any past anyBefore. */
+  async purgeOld({ readBefore, anyBefore }: { readBefore: Date; anyBefore: Date }) {
+    const { count } = await prisma.notification.deleteMany({
+      where: { OR: [{ isRead: true, sentAt: { lt: readBefore } }, { sentAt: { lt: anyBefore } }] },
+    });
+    return count;
+  }
 }
 
 export default new NotificationRepository();

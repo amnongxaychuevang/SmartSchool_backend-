@@ -53,6 +53,8 @@ class RefreshTokenUseCase { userRepository: any; refreshTokenRepository: any;
         userId: user.userId,
         fullNameEn: user.fullNameEn,
         fullNameLo: user.fullNameLo,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
         role: user.role,
         langPref: user.langPref,
         avatarUrl: user.avatarUrl,
